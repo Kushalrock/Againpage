@@ -4,7 +4,7 @@ import { pingEngine } from '../../api/http'
 import { color, font } from '../../theme/tokens'
 
 const inputStyle = {
-  flex: 1, background: color.card, border: `1px solid ${color.borderStrong}`, borderRadius: 5,
+  flex: '1 1 220px', minWidth: 0, background: color.card, border: `1px solid ${color.borderStrong}`, borderRadius: 5,
   padding: '10px 12px', fontFamily: font.mono, fontSize: 14, color: color.ink,
 } as const
 
@@ -46,7 +46,7 @@ export function ConnectionPanel() {
         e.g. <span style={{ fontFamily: font.mono }}>http://192.168.1.20:8000</span> —
         or the reader can’t reach the engine and screens won’t load.
       </p>
-      <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+      <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
         <input aria-label="engine URL" value={url} placeholder="http://localhost:8000"
           onChange={(e) => { setUrl(e.target.value); setTestResult(null); setSaved(false) }}
           onKeyDown={(e) => { if (e.key === 'Enter') save() }} style={inputStyle} />

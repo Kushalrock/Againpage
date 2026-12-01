@@ -48,7 +48,7 @@ export function EditorialPrompts({ settings }: { settings: Settings }) {
         current={settings.note_expand_prompt} def={defaults.data.note_expand} />
       <div style={{ marginTop: 18 }}>
         <label style={{ fontSize: 14, color: color.muted, display: 'block', marginBottom: 6 }}>Note-expand word count</label>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <input aria-label="Note-expand word count" type="number" min={1} value={words}
             onChange={(e) => setWords(Math.max(1, Math.trunc(+e.target.value) || 500))}
             style={{ width: 100, background: color.card, border: `1px solid ${color.borderStrong}`,

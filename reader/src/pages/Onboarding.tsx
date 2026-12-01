@@ -176,9 +176,9 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   )
 
   return (
-    <div style={{ minHeight: 'var(--app-h)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '48px 24px', background: color.paper }}>
+    <div style={{ minHeight: 'var(--app-h)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 'clamp(28px,7vw,48px) clamp(16px,5vw,24px)', background: color.paper }}>
       <div style={{ width: '100%', maxWidth: 560 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 40 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 'clamp(24px,7vw,40px)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Logo size={28} />
             <div style={{ fontFamily: font.display, fontWeight: 600, fontSize: 22, color: color.inkStrong }}>Againpage</div>
@@ -309,7 +309,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
               <p style={{ fontSize: 16, lineHeight: 1.6, color: color.muted, marginTop: 10 }}>
                 Againpage uses a model you control. Pick the path that fits — you can change it later, and mix models per step if you ever want to.
               </p>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginTop: 22 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, marginTop: 22 }}>
                 <button type="button" onClick={() => setAiSource('openrouter')} style={cardStyle(aiSource === 'openrouter')}>
                   <div style={labelStyle}>Cloud key</div>
                   <div style={{ fontFamily: font.display, fontWeight: 600, fontSize: 22, color: color.inkStrong, margin: '8px 0 6px' }}>OpenRouter</div>

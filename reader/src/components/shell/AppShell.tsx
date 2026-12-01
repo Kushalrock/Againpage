@@ -3,15 +3,19 @@ import { color, font } from '../../theme/tokens'
 import { useSettings, useStatus } from '../../api/queries'
 import { volumeLabel } from '../../lib/masthead'
 import { Logo } from '../Logo'
+import { useCompact } from '../../hooks/useCompact'
 
 export type Screen = 'reader' | 'archive' | 'favourites' | 'settings'
 
-const NAV_ITEMS: { key: Screen; label: string }[] = [
-  { key: 'reader', label: 'Reader' },
-  { key: 'archive', label: 'The Archive' },
-  { key: 'favourites', label: 'Favourites' },
-  { key: 'settings', label: 'Settings' },
+const NAV_ITEMS: { key: Screen; label: string; short: string; glyph: string }[] = [
+  { key: 'reader', label: 'Reader', short: 'Reader', glyph: '❦' },
+  { key: 'archive', label: 'The Archive', short: 'Archive', glyph: '▤' },
+  { key: 'favourites', label: 'Favourites', short: 'Favourites', glyph: '★' },
+  { key: 'settings', label: 'Settings', short: 'Settings', glyph: '⚙' },
 ]
+
+// Height of the phone tab bar, excluding the gesture-bar safe area.
+const TAB_H = 60
 
 export function AppShell({
   active,
@@ -26,6 +30,54 @@ export function AppShell({
   const { data: status } = useStatus()
   const folders = settings?.vault_paths ?? []
   const latestNo = status?.issue_count ?? 0   // editions published so far → current No.
+  const compact = useCompact()
+
+  // Phone: no sidebar — the content takes the full width and navigation moves
+  // to a fixed bottom tab bar (thumb-reachable, above the gesture bar).
+  if (compact) {
+    return (
+      <div style={{ minHeight: 'var(--app-h)' }}>
+        <main style={{ minWidth: 0, paddingBottom: TAB_H }}>{children}</main>
+        <nav
+          aria-label="primary"
+          style={{
+            position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 30,
+            background: color.dark, borderTop: `1px solid ${color.darkRule}`,
+            display: 'flex',
+            paddingBottom: 'env(safe-area-inset-bottom)',
+            paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)',
+          }}
+        >
+          {NAV_ITEMS.map((item) => {
+            const isActive = item.key === active
+            return (
+              <button
+                key={item.key}
+                type="button"
+                aria-label={item.label}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => onNavigate(item.key)}
+                style={{
+                  flex: 1, height: TAB_H, minWidth: 0,
+                  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
+                  background: 'transparent', border: 'none', cursor: 'pointer',
+                  borderTop: `2px solid ${isActive ? color.gold : 'transparent'}`,
+                  color: isActive ? color.paper : color.onDark, fontFamily: font.body,
+                  WebkitTapHighlightColor: 'transparent',
+                }}
+              >
+                <span aria-hidden style={{ fontSize: 17, lineHeight: 1, color: isActive ? color.gold : color.fainter }}>
+                  {item.glyph}
+                </span>
+                <span style={{ fontSize: 12, letterSpacing: '.02em' }}>{item.short}</span>
+              </button>
+            )
+          })}
+        </nav>
+      </div>
+    )
+  }
+
   return (
     <div style={{ display: 'flex', minHeight: 'var(--app-h)' }}>
       <aside

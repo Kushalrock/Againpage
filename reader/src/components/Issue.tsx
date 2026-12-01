@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { IssueResponse } from '../types/issue'
 import { cfg } from '../lib/readingLength'
 import { color } from '../theme/tokens'
+import { useCompact } from '../hooks/useCompact'
 import { NoteDrawer } from './NoteDrawer'
 import { Masthead } from './sections/Masthead'
 import { EditionHead } from './sections/EditionHead'
@@ -18,10 +19,11 @@ export function Issue({ issue, minutes }: { issue: IssueResponse; minutes: numbe
   const c = cfg(minutes)
   const { content } = issue
   const [openNote, setOpenNote] = useState<string | null>(null)
+  const compact = useCompact()
   const dateLabel = new Date(issue.issue_date + 'T00:00:00').toLocaleDateString('en-GB',
     { weekday: 'long', day: 'numeric', month: 'long' })
   return (
-    <article style={{ background: color.paper, padding: '56px clamp(28px,6vw,88px) 64px' }}>
+    <article style={{ background: color.paper, padding: compact ? '28px 18px 44px' : '56px clamp(28px,6vw,88px) 64px', overflowWrap: 'break-word' }}>
       <div style={{ maxWidth: 900, margin: '0 auto' }}>
         <Masthead issueNo={issue.issue_no} dateLabel={dateLabel} />
         <EditionHead dek={content.dek} title={content.title}

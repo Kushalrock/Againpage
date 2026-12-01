@@ -3,13 +3,15 @@ import { useArchive, useStatus, useSetIssueFlags } from '../api/queries'
 import { color, font } from '../theme/tokens'
 import { spellOutCount } from '../lib/masthead'
 import type { ArchiveItem } from '../types/archive'
+import { useCompact } from '../hooks/useCompact'
 
 export function Archive({ onOpen, onNavigate }: { onOpen: (id: string) => void; onNavigate?: (screen: string) => void }) {
   const status = useStatus()
   const archive = useArchive()
   const setFlags = useSetIssueFlags()
   const [filter, setFilter] = useState<'active' | 'inactive' | 'all'>('active')
-  if (status.isLoading || archive.isLoading) return <div style={{ padding: 48 }}>Loading…</div>
+  const compact = useCompact()
+  if (status.isLoading || archive.isLoading) return <div style={{ padding: 'clamp(24px,6vw,48px)' }}>Loading…</div>
   const s = status.data!
   const groups = archive.data?.groups ?? []
   const shown = groups
@@ -22,7 +24,7 @@ export function Archive({ onOpen, onNavigate }: { onOpen: (id: string) => void; 
 
   if (empty && !s.indexed) {
     return (
-      <div style={{ maxWidth: 640, margin: '0 auto', padding: 'clamp(56px,10vw,120px) 24px', textAlign: 'center' }}>
+      <div style={{ maxWidth: 640, margin: '0 auto', padding: 'clamp(48px,10vw,120px) 20px', textAlign: 'center' }}>
         <h1 style={{ fontFamily: font.display, fontWeight: 500, fontSize: 'clamp(30px,4.6vw,46px)', color: color.inkStrong }}>The Archive is empty.</h1>
         <p style={{ fontSize: 18, color: color.muted, marginTop: 18 }}>Once your themes are composed and an edition is generated, your bound volumes will begin here.</p>
         <button type="button" onClick={() => onNavigate?.('settings')}
@@ -33,7 +35,7 @@ export function Archive({ onOpen, onNavigate }: { onOpen: (id: string) => void; 
   }
   if (empty) {
     return (
-      <div style={{ maxWidth: 640, margin: '0 auto', padding: 'clamp(56px,10vw,120px) 24px', textAlign: 'center' }}>
+      <div style={{ maxWidth: 640, margin: '0 auto', padding: 'clamp(48px,10vw,120px) 20px', textAlign: 'center' }}>
         <h1 style={{ fontFamily: font.display, fontWeight: 500, fontSize: 'clamp(30px,4.6vw,46px)', color: color.inkStrong }}>The Archive</h1>
         <p style={{ fontSize: 18, color: color.muted, marginTop: 18, fontStyle: 'italic' }}>
           The bound volumes fill as editions are composed. Your first arrives {whenLabel(s.next_edition_at)}.</p>
@@ -42,7 +44,7 @@ export function Archive({ onOpen, onNavigate }: { onOpen: (id: string) => void; 
   }
   const seg = (v: 'active' | 'inactive' | 'all', label: string) => (
     <button type="button" aria-label={label} onClick={() => setFilter(v)}
-      style={{ padding: '7px 14px', fontSize: 13, cursor: 'pointer', borderRadius: 5,
+      style={{ padding: '8px 14px', fontSize: 13, minHeight: 36, cursor: 'pointer', borderRadius: 5,
         border: `1px solid ${color.borderStrong}`,
         background: filter === v ? color.dark : 'transparent',
         color: filter === v ? color.paper : color.muted }}>{label}</button>
@@ -50,18 +52,18 @@ export function Archive({ onOpen, onNavigate }: { onOpen: (id: string) => void; 
   const favBtn = (it: ArchiveItem) => (
     <button type="button" aria-label={it.favorite ? 'unfavourite' : 'favourite'}
       onClick={(e) => { e.stopPropagation(); setFlags.mutate({ id: it.id, patch: { favorite: !it.favorite } }) }}
-      style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 18,
+      style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 18, padding: compact ? '6px 8px' : '1px 6px',
         color: it.favorite ? color.accent : color.faint }}>{it.favorite ? '★' : '☆'}</button>
   )
   const activeBtn = (it: ArchiveItem) => (
     <button type="button" aria-label={it.active ? 'move to inactive' : 'restore'}
       title={it.active ? 'Move to inactive' : 'Restore'}
       onClick={(e) => { e.stopPropagation(); setFlags.mutate({ id: it.id, patch: { active: !it.active } }) }}
-      style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 15,
+      style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 15, padding: compact ? '6px 8px' : '1px 6px',
         color: color.faint }}>{it.active ? '⌦' : '↩'}</button>
   )
   return (
-    <div style={{ maxWidth: 920, margin: '0 auto', padding: 'clamp(40px,6vw,72px) clamp(24px,5vw,40px) 80px' }}>
+    <div style={{ maxWidth: 920, margin: '0 auto', padding: 'clamp(28px,6vw,72px) clamp(16px,5vw,40px) clamp(40px,8vw,80px)' }}>
       <header style={{ textAlign: 'center', borderBottom: `2px solid ${color.dark}`, paddingBottom: 28 }}>
         <div style={{ fontSize: 12, letterSpacing: '.24em', textTransform: 'uppercase', color: color.accent, fontWeight: 600 }}>
           The bound volumes
@@ -89,11 +91,11 @@ export function Archive({ onOpen, onNavigate }: { onOpen: (id: string) => void; 
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(it.id) } }}
               style={{
               display: 'block', width: '100%', textAlign: 'left', background: 'transparent', border: 'none',
-              borderTop: `1px solid ${color.border}`, padding: '22px 4px', cursor: 'pointer',
+              borderTop: `1px solid ${color.border}`, padding: compact ? '18px 0' : '22px 4px', cursor: 'pointer',
             }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 20 }}>
+              <div style={{ display: 'flex', flexDirection: compact ? 'column' : 'row', justifyContent: 'space-between', alignItems: compact ? 'stretch' : 'baseline', gap: compact ? 10 : 20 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 14 }}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: compact ? 10 : 14 }}>
                     <span style={{ fontFamily: font.display, fontStyle: 'italic', fontSize: 15, color: color.gold,
                       flex: '0 0 auto' }}>
                       No. {it.issue_no}
@@ -114,6 +116,15 @@ export function Archive({ onOpen, onNavigate }: { onOpen: (id: string) => void; 
                     ))}
                   </div>
                 </div>
+                {compact ? (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                    <div style={{ fontSize: 13, color: color.faint }}>{it.date} · {it.reading_min} min</div>
+                    <div style={{ display: 'flex', gap: 2, margin: '-6px -8px -6px 0' }}>
+                      {favBtn(it)}
+                      {activeBtn(it)}
+                    </div>
+                  </div>
+                ) : (
                 <div style={{ flex: '0 0 auto', textAlign: 'right' }}>
                   <div style={{ fontSize: 13, color: color.faint }}>{it.date}</div>
                   <div style={{ fontSize: 13, color: color.faint, marginTop: 4 }}>{it.reading_min} min</div>
@@ -122,6 +133,7 @@ export function Archive({ onOpen, onNavigate }: { onOpen: (id: string) => void; 
                     {activeBtn(it)}
                   </div>
                 </div>
+                )}
               </div>
             </div>
           ))}

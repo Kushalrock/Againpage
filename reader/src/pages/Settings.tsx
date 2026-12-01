@@ -22,7 +22,7 @@ export function Settings() {
     if (timer.current) clearTimeout(timer.current)
   }, [])
 
-  if (isLoading || !data) return <div style={{ padding: 48 }}>Loading settings…</div>
+  if (isLoading || !data) return <div style={{ padding: 'clamp(24px,6vw,48px)' }}>Loading settings…</div>
 
   function scheduleSave(patch: SettingsPatch) {
     if (timer.current) clearTimeout(timer.current)
@@ -30,7 +30,7 @@ export function Settings() {
   }
 
   return (
-    <div style={{ maxWidth: 720, margin: '0 auto', padding: 'clamp(40px,6vw,72px) clamp(24px,5vw,40px) 80px' }}>
+    <div style={{ maxWidth: 720, margin: '0 auto', padding: 'clamp(28px,6vw,72px) clamp(16px,5vw,40px) clamp(40px,8vw,80px)' }}>
       <header style={{ borderBottom: `1px solid ${color.dark}`, paddingBottom: 20 }}>
         <h1
           style={{

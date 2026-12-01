@@ -5,16 +5,16 @@ export function Masthead({ issueNo, dateLabel }: { issueNo: number; dateLabel: s
   return (
     <header style={{ textAlign: 'center' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline',
-        fontSize: 11, letterSpacing: '.18em', textTransform: 'uppercase', color: color.fainter,
+        flexWrap: 'wrap', gap: '4px 16px', fontSize: 'clamp(9.5px,2.6vw,11px)', letterSpacing: '.18em', textTransform: 'uppercase', color: color.fainter,
         fontWeight: 600 }}>
         <span>{volumeLabel(issueNo)} — No. {issueNo}</span>
         <span>{dateLabel}</span>
       </div>
-      <h1 style={{ fontFamily: font.display, fontWeight: 500, fontSize: 'clamp(46px,7vw,82px)',
+      <h1 style={{ fontFamily: font.display, fontWeight: 500, fontSize: 'clamp(40px,12vw,82px)',
         lineHeight: .94, letterSpacing: '-.01em', margin: '18px 0 0', color: color.inkStrong }}>
         Againpage
       </h1>
-      <div style={{ margin: '14px 0 0', fontSize: 11, letterSpacing: '.32em', textTransform: 'uppercase',
+      <div style={{ margin: '14px 0 0', fontSize: 'clamp(9.5px,2.6vw,11px)', letterSpacing: 'clamp(.12em,0.8vw,.32em)', textTransform: 'uppercase',
         color: color.fainter, fontWeight: 600 }}>
         A daily edition composed from your own notes
       </div>

@@ -22,28 +22,28 @@ export function NoteDrawer({ title, onClose }: { title: string | null; onClose: 
       <aside
         aria-hidden={!open}
         style={{
-          position: 'fixed', top: 'env(safe-area-inset-top)', right: 0, height: 'var(--app-h)', width: 'min(560px, 92vw)',
-          background: color.paper, boxShadow: '-14px 0 40px #1C120026', zIndex: 41,
-          transform: open ? 'translateX(0)' : 'translateX(100%)', transition: 'transform .28s ease',
+          position: 'fixed', top: 'env(safe-area-inset-top)', right: 0, height: 'var(--app-h)', width: 'min(560px, 100vw)', paddingRight: 'env(safe-area-inset-right)', boxSizing: 'border-box',
+          background: color.paper, boxShadow: open ? '-14px 0 40px #1C120026' : 'none', zIndex: 41, visibility: open ? 'visible' : 'hidden',
+          transform: open ? 'translateX(0)' : 'translateX(100%)', transition: 'transform .28s ease, visibility .28s',
           display: 'flex', flexDirection: 'column',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16,
-          padding: '26px clamp(24px,4vw,40px) 18px', borderBottom: `1px solid ${color.border}` }}>
-          <div>
+          padding: 'clamp(18px,5vw,26px) clamp(18px,4vw,40px) clamp(14px,4vw,18px)', borderBottom: `1px solid ${color.border}` }}>
+          <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 11, letterSpacing: '.18em', textTransform: 'uppercase',
               color: color.faint, fontWeight: 600 }}>The note, in full</div>
-            <h2 style={{ fontFamily: font.display, fontWeight: 600, fontSize: 'clamp(26px,3.4vw,34px)',
+            <h2 style={{ fontFamily: font.display, fontWeight: 600, fontSize: 'clamp(23px,3.4vw,34px)',
               lineHeight: 1.1, color: color.inkStrong, margin: '8px 0 0', letterSpacing: '-.01em' }}>
               {title}
             </h2>
           </div>
           <button type="button" onClick={onClose} aria-label="close"
-            style={{ background: 'transparent', border: 'none', fontSize: 26, lineHeight: 1,
-              color: color.faint, cursor: 'pointer', padding: '0 4px' }}>×</button>
+            style={{ background: 'transparent', border: 'none', fontSize: 30, lineHeight: 1,
+              color: color.faint, cursor: 'pointer', padding: '4px 8px', margin: '-4px -8px 0 0', flex: '0 0 auto' }}>×</button>
         </div>
 
-        <div style={{ overflowY: 'auto', padding: '24px clamp(24px,4vw,40px) 48px' }}>
+        <div style={{ overflowY: 'auto', overscrollBehavior: 'contain', overflowWrap: 'break-word', padding: '24px clamp(18px,4vw,40px) 48px' }}>
           {q.isLoading && (
             <div style={{ fontSize: 16, color: color.muted, fontStyle: 'italic' }}>
               Reading {title} closely…
@@ -55,7 +55,7 @@ export function NoteDrawer({ title, onClose }: { title: string | null; onClose: 
             </div>
           )}
           {q.data && (
-            <div style={{ fontSize: 17.5, lineHeight: 1.74, color: color.inkBody, fontFamily: font.body }}>
+            <div style={{ fontSize: 'clamp(16.5px,4.3vw,17.5px)', lineHeight: 1.72, color: color.inkBody, fontFamily: font.body }}>
               <Markdown components={{
                 p: ({ children }) => <p style={{ margin: '0 0 18px' }}>{children}</p>,
                 h2: ({ children }) => <h3 style={{ fontFamily: font.display, fontWeight: 600, fontSize: 21,
