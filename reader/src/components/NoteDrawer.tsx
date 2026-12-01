@@ -1,5 +1,6 @@
 import Markdown from 'react-markdown'
 import { useExpandNote } from '../api/queries'
+import { isConnectionError } from '../api/http'
 import { color, font } from '../theme/tokens'
 
 /**
@@ -51,7 +52,7 @@ export function NoteDrawer({ title, onClose }: { title: string | null; onClose: 
           )}
           {q.isError && (
             <div style={{ fontSize: 15, color: color.accent }}>
-              Couldn't expand this note — check the summary model in Settings.
+              {expandError(q.error)}
             </div>
           )}
           {q.data && (
@@ -71,4 +72,15 @@ export function NoteDrawer({ title, onClose }: { title: string | null; onClose: 
       </aside>
     </>
   )
+}
+
+function expandError(e: unknown): string {
+  if (isConnectionError(e)) {
+    return (e as Error).message === 'timeout'
+      ? "The summary model took too long to answer. Free or very large models can be slow — close this and try again, or pick a faster summary model in Settings."
+      : "Couldn't reach the engine to expand this note. Check your connection and the engine URL in Settings."
+  }
+  const msg = e instanceof Error ? e.message : ''
+  if (/→ 404/.test(msg)) return "This note isn't in the index any more — re-index your notes in Settings."
+  return `Couldn't expand this note — check the summary model in Settings.${msg ? ` (${msg})` : ''}`
 }

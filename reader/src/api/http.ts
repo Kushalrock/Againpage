@@ -31,20 +31,28 @@ export function httpClient(baseUrl?: string): ApiClient {
   // Abort a request that hangs (e.g. an engine URL that routes but never
   // answers) so the UI surfaces an error instead of spinning forever.
   const TIMEOUT_MS = 20000
-  const withTimeout = async (p: string, init?: RequestInit) => {
+  // Note expansion is a single long LLM generation (~500 words); slow/free
+  // models routinely need well over 20s. Keep it above the engine's own 120s
+  // provider timeout so the engine — not the reader — decides when it failed.
+  const EXPAND_TIMEOUT_MS = 150000
+  const withTimeout = async (p: string, init?: RequestInit, timeoutMs = TIMEOUT_MS) => {
     const ctrl = new AbortController()
-    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs)
     let res: Response
     try {
       res = await fetch(base() + p, { ...init, signal: ctrl.signal })
     } catch {
       // fetch rejects on network failure / DNS / refused, and on abort (timeout):
       // all "can't reach the engine" — surface as a typed connection error.
-      throw new ConnectionError()
+      throw new ConnectionError(ctrl.signal.aborted ? 'timeout' : 'engine unreachable')
     } finally {
       clearTimeout(timer)
     }
-    if (!res.ok) throw new Error(`${p} → ${res.status}`)
+    if (!res.ok) {
+      let detail = ''
+      try { const j = await res.json(); detail = typeof j?.detail === 'string' ? j.detail : '' } catch { /* not JSON */ }
+      throw new Error(`${p.split('?')[0]} → ${res.status}${detail ? `: ${detail}` : ''}`)
+    }
     return res.json()
   }
   const get = (p: string) => withTimeout(p)
@@ -71,7 +79,7 @@ export function httpClient(baseUrl?: string): ApiClient {
     reindex: (force?: boolean) => post(force ? '/reindex?force=true' : '/reindex'),
     triggerIssue: () => post('/trigger'),
     cancelJobs: (type: string) => post('/jobs/cancel?type=' + encodeURIComponent(type)),
-    expandNote: (title: string) => get('/notes/expand?title=' + encodeURIComponent(title)),
+    expandNote: (title: string) => withTimeout('/notes/expand?title=' + encodeURIComponent(title), undefined, EXPAND_TIMEOUT_MS),
     setIssueFlags: (id, body) => patch(`/issues/${id}`, body),
     getPromptDefaults: () => get('/prompts/defaults'),
   }

@@ -79,3 +79,23 @@ test('getPromptDefaults GETs /prompts/defaults', async () => {
   expect(urls.at(-1)).toBe('http://x/prompts/defaults')
   vi.unstubAllGlobals()
 })
+
+test('non-OK responses carry the engine detail (path without query)', async () => {
+  vi.stubGlobal('fetch', async () => ({ ok: false, status: 502, json: async () => ({ detail: 'model not found' }) }) as Response)
+  await expect(httpClient('http://x').expandNote('Amor Fati')).rejects.toThrow('/notes/expand → 502: model not found')
+})
+
+test('expandNote waits past the default 20s timeout', async () => {
+  vi.useFakeTimers()
+  try {
+    let aborted = false
+    vi.stubGlobal('fetch', (_u: string, init: RequestInit) => new Promise((resolve) => {
+      init.signal?.addEventListener('abort', () => { aborted = true })
+      setTimeout(() => resolve({ ok: true, json: async () => ({ title: 't', text: 'x' }) } as Response), 60_000)
+    }))
+    const p = httpClient('http://x').expandNote('t')
+    await vi.advanceTimersByTimeAsync(60_000)
+    await expect(p).resolves.toEqual({ title: 't', text: 'x' })
+    expect(aborted).toBe(false)
+  } finally { vi.useRealTimers() }
+})
