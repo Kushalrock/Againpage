@@ -134,3 +134,28 @@ class AppStatus(BaseModel):
     synced: int | None = None
     sync_failed: int | None = None
     last_synced_at: str | None = None
+
+
+class GraphTheme(BaseModel):
+    id: str
+    label: str
+    count: int
+
+class GraphNode(BaseModel):
+    id: str
+    title: str
+    theme_id: str | None
+    link_count: int
+    updated_at: str | None
+    substantive: bool
+
+class GraphEdge(BaseModel):
+    a: str
+    b: str
+    score: float | None = None
+
+class GraphResponse(BaseModel):
+    themes: list[GraphTheme]
+    nodes: list[GraphNode]
+    links: list[GraphEdge]
+    similar: list[GraphEdge]

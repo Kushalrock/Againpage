@@ -8,7 +8,8 @@ from againpage.core.models import IssueContent, IssueRow, SettingsRow
 from againpage.version import ENGINE_VERSION, MIN_READER_VERSION
 from againpage.api.schemas import (IssueResponse, ArchiveItem, ArchiveGroup, ArchiveResponse,
     SettingsResponse, ProviderTestRequest, ProviderTestResult, VaultStatus, NoteExpansion,
-    IssueFlagsPatch, IssueFlags, LibraryNote, LibraryResponse, NoteDetail, NoteRef, ThemeRef)
+    IssueFlagsPatch, IssueFlags, LibraryNote, LibraryResponse, NoteDetail, NoteRef, ThemeRef,
+    GraphResponse, GraphTheme, GraphNode, GraphEdge)
 from againpage.queue.queue import Queue
 from againpage.providers.factory import make_provider, effective_model_timeout, clamp_model_timeout
 import asyncio
@@ -253,6 +254,21 @@ def make_router(repo: Repository, queue: Queue | None = None) -> APIRouter:
         uid = await repo.ensure_local_user()
         notes = [_library_note(r) for r in await repo.library(uid)]
         return LibraryResponse(notes=notes, total=len(notes))
+
+    @r.get("/graph", response_model=GraphResponse)
+    async def graph():
+        """The Map: themes, notes (with primary theme), wikilinks, and
+        similar-but-never-linked pairs."""
+        uid = await repo.ensure_local_user()
+        g = await repo.graph(uid)
+        return GraphResponse(
+            themes=[GraphTheme(id=str(t["id"]), label=t["label"], count=int(t["count"])) for t in g["themes"]],
+            nodes=[GraphNode(id=str(n["id"]), title=n["title"],
+                theme_id=str(n["theme_id"]) if n["theme_id"] else None, link_count=int(n["link_count"]),
+                updated_at=n["updated_at"].isoformat() if n["updated_at"] else None,
+                substantive=bool(n["substantive"])) for n in g["nodes"]],
+            links=[GraphEdge(a=str(e["a"]), b=str(e["b"])) for e in g["links"]],
+            similar=[GraphEdge(a=str(e["a"]), b=str(e["b"]), score=e["score"]) for e in g["similar"]])
 
     @r.get("/notes/{note_id}", response_model=NoteDetail)
     async def note_detail(note_id: str):

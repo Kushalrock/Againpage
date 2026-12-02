@@ -149,3 +149,22 @@ def test_slow_model_hits_total_deadline_then_the_summary_is_saved(monkeypatch):
         r3 = client.get(url).json()
         assert r3["text"] == "Worth the wait." and r3["cached"] is True
         assert Slow.calls == 1
+
+
+def test_graph_has_themes_nodes_links_and_unlinked_similar_pairs():
+    with start_blocking_portal() as portal:
+        repo, _, ids = portal.call(_prep)
+        g = _client(portal, repo).get("/graph").json()
+        assert [t["label"] for t in g["themes"]] == ["Stoicism"] and g["themes"][0]["count"] == 2
+        by_title = {n["title"]: n for n in g["nodes"]}
+        assert len(g["nodes"]) == 4
+        assert by_title["Amor Fati"]["theme_id"] == g["themes"][0]["id"]
+        assert by_title["Zettelkasten"]["theme_id"] is None
+        a, b, c = (str(ids[k].id) for k in "abc")
+        assert [{x["a"], x["b"]} for x in g["links"]] == [{a, b}]
+        pairs = [{x["a"], x["b"]} for x in g["similar"]]
+        assert {a, b} not in pairs                      # linked pairs are never "similar, never linked"
+        assert {a, c} in pairs or {b, c} in pairs
+        assert all(len(p) == 2 for p in pairs) and len(pairs) == len({frozenset(p) for p in pairs})
+        scratch = by_title["Scratch"]["id"]             # non-substantive: on the map, never in similar
+        assert all(scratch not in p for p in pairs)

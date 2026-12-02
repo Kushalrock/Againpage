@@ -306,6 +306,75 @@ class Repository:
                     r["themes"] = json.loads(r["themes"])
             return rows
 
+    async def graph(self, user_id, *, neighbours: int = 4, keep: int = 2) -> dict:
+        """Everything the Map draws, in a few set-based queries.
+
+        - themes: id, label, note count
+        - nodes: every active note with its primary (highest-weight) theme
+        - links: wikilinks, undirected and deduplicated
+        - similar: for each note its ``keep`` most similar notes it is NOT
+          linked to (nearest ``neighbours`` via the HNSW index, one LATERAL
+          query — scales with the vault instead of comparing every pair)."""
+        async with self.pool.connection() as conn:
+            conn.row_factory = dict_row
+            cur = await conn.execute(
+                """SELECT t.id, t.label, count(nt.note_id) FILTER (WHERE n.active) AS count
+                   FROM themes t LEFT JOIN note_themes nt ON nt.theme_id = t.id
+                   LEFT JOIN notes n ON n.id = nt.note_id
+                   WHERE t.user_id = %s GROUP BY t.id ORDER BY t.label""", (user_id,))
+            themes = await cur.fetchall()
+            cur = await conn.execute(
+                """SELECT n.id, n.title, n.substantive, n.updated_at, pt.theme_id,
+                          (SELECT count(*) FROM wikilinks w
+                             WHERE w.src_note_id = n.id OR w.dst_note_id = n.id) AS link_count
+                   FROM notes n
+                   LEFT JOIN LATERAL (SELECT nt.theme_id FROM note_themes nt WHERE nt.note_id = n.id
+                                      ORDER BY nt.weight DESC LIMIT 1) pt ON TRUE
+                   WHERE n.user_id = %s AND n.active ORDER BY n.title""", (user_id,))
+            nodes = await cur.fetchall()
+            cur = await conn.execute(
+                """SELECT DISTINCT LEAST(w.src_note_id, w.dst_note_id) AS a,
+                                   GREATEST(w.src_note_id, w.dst_note_id) AS b
+                   FROM wikilinks w JOIN notes s ON s.id = w.src_note_id JOIN notes d ON d.id = w.dst_note_id
+                   WHERE s.user_id = %s AND s.active AND d.active AND w.src_note_id <> w.dst_note_id""", (user_id,))
+            links = await cur.fetchall()
+        linked = {(r["a"], r["b"]) for r in links}
+
+        dim = await self.embedding_dim()
+        similar: list[dict] = []
+        if dim:
+            if _HNSW_MAX_DIM < dim <= _HALFVEC_MAX_DIM:
+                dist = f"b.embedding::halfvec({dim}) <=> a.embedding::halfvec({dim})"
+            else:
+                dist = "b.embedding <=> a.embedding"
+            async with self.pool.connection() as conn:
+                conn.row_factory = dict_row
+                cur = await conn.execute(
+                    f"""SELECT a.id AS a, nb.id AS b, 1 - nb.d AS sim
+                        FROM notes a
+                        CROSS JOIN LATERAL (
+                          SELECT b.id, ({dist}) AS d FROM notes b
+                          WHERE b.user_id = a.user_id AND b.active AND b.substantive
+                                AND b.embedding IS NOT NULL AND b.id <> a.id
+                          ORDER BY {dist} LIMIT %s) nb
+                        WHERE a.user_id = %s AND a.active AND a.substantive AND a.embedding IS NOT NULL""",
+                    (neighbours, user_id))
+                rows = await cur.fetchall()
+            per_note: dict = {}
+            for r in sorted(rows, key=lambda r: -float(r["sim"])):
+                pair = (min(r["a"], r["b"]), max(r["a"], r["b"]))
+                if pair in linked:
+                    continue
+                if len(per_note.setdefault(r["a"], [])) < keep:
+                    per_note[r["a"]].append((pair, float(r["sim"])))
+            best: dict = {}
+            for lst in per_note.values():
+                for pair, sim in lst:
+                    best[pair] = max(sim, best.get(pair, -1.0))
+            similar = [{"a": a, "b": b, "score": round(sim, 4)} for (a, b), sim in
+                       sorted(best.items(), key=lambda kv: -kv[1])]
+        return {"themes": themes, "nodes": nodes, "links": links, "similar": similar}
+
     async def note_links(self, note_id) -> list[dict]:
         """Notes this one links to or is linked from (deduplicated, active only)."""
         async with self.pool.connection() as conn:
