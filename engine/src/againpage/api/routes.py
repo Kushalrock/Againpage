@@ -11,6 +11,7 @@ from againpage.api.schemas import (IssueResponse, ArchiveItem, ArchiveGroup, Arc
     IssueFlagsPatch, IssueFlags, LibraryNote, LibraryResponse, NoteDetail, NoteRef, ThemeRef)
 from againpage.queue.queue import Queue
 from againpage.providers.factory import make_provider, effective_model_timeout, clamp_model_timeout
+import asyncio
 import hashlib
 import httpx
 from againpage.vault.scan import scan_vaults
@@ -58,8 +59,14 @@ def _group_label(d: date, today: date) -> str:
         return "This week"
     return f"Earlier in {d.strftime('%B')}"
 
+def deadline_for(s) -> float:
+    """Total seconds a summary request waits before answering 'still writing'."""
+    return float(effective_model_timeout(s))
+
+
 def make_router(repo: Repository, queue: Queue | None = None) -> APIRouter:
     r = APIRouter()
+    inflight: dict[tuple, asyncio.Task] = {}   # note summaries being generated right now
 
     @r.get("/health")
     async def health():
@@ -177,18 +184,37 @@ def make_router(repo: Repository, queue: Queue | None = None) -> APIRouter:
             body = Path(note.vault_path).read_text(encoding="utf-8", errors="replace")
         except OSError:
             body = note.summary or ""     # file moved/unavailable → expand from the stored summary
-        try:
+
+        async def generate_and_save() -> dict:
             text = await make_provider(s).expand_note(note.title, body, model=model)
+            return await repo.save_expansion(note.id, content_hash=note.content_hash, model=model,
+                words=words, prompt_hash=prompt_hash, text=text)
+
+        # One generation per note at a time; a repeat tap joins the running one.
+        key = (note.id, note.content_hash, model, words, prompt_hash)
+        task = inflight.get(key)
+        if task is None or (force and task.done()):
+            task = asyncio.create_task(generate_and_save())
+            inflight[key] = task
+            task.add_done_callback(lambda t, k=key: inflight.pop(k, None) if inflight.get(k) is t else None)
+        deadline = effective_model_timeout(s)
+        try:
+            # The provider's HTTP timeout is per read (slow models keep the
+            # connection alive), so enforce a TOTAL deadline here. On expiry the
+            # generation keeps running in the background and is saved when done.
+            row = await asyncio.wait_for(asyncio.shield(task), timeout=deadline_for(s))
+        except asyncio.TimeoutError:
+            raise HTTPException(504, f"The summary model is still writing after {deadline} s. It will be saved "
+                                     "when it finishes — open this note again in a minute, or raise the AI "
+                                     "generation timeout in Settings.")
         except httpx.TimeoutException:
-            raise HTTPException(504, f"The summary model took longer than {effective_model_timeout(s)} s "
-                                     "(raise the AI generation timeout in Settings, or pick a faster model)")
+            raise HTTPException(504, f"The summary model stopped responding (no reply within {deadline} s). "
+                                     "Try again, or pick a faster summary model in Settings.")
         except httpx.HTTPStatusError as e:
             raise HTTPException(502, str(e)[:300])
         except httpx.HTTPError as e:
             raise HTTPException(502, f"Couldn't reach the model provider: {e}"[:300])
-        row = await repo.save_expansion(note.id, content_hash=note.content_hash, model=model,
-            words=words, prompt_hash=prompt_hash, text=text)
-        return NoteExpansion(id=str(note.id), title=note.title, text=text, model=model, words=words,
+        return NoteExpansion(id=str(note.id), title=note.title, text=row["text"], model=model, words=words,
             generated_at=row["created_at"].isoformat(), cached=False)
 
     async def _note_or_404(uid, note_id: str):

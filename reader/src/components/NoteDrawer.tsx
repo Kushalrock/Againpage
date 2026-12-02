@@ -99,6 +99,12 @@ export function NoteDrawer({ target, onClose, onNavigate }: {
           {error && !busy && (
             <div style={{ fontSize: 15, color: color.accent, lineHeight: 1.5 }}>
               {expandError(error)}
+              <div>
+                <button type="button" onClick={() => { regen.reset(); void q.refetch() }}
+                  style={{ marginTop: 12, minHeight: 40, padding: '0 16px', borderRadius: 6, border: `1px solid ${color.borderStrong}`,
+                    background: 'transparent', color: color.inkStrong, fontFamily: font.body, fontSize: 14, cursor: 'pointer' }}>
+                  Try again</button>
+              </div>
             </div>
           )}
           {q.data && !regen.isPending && (

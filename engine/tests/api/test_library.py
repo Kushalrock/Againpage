@@ -108,7 +108,7 @@ def test_expand_timeout_is_a_504_with_a_readable_detail():
         repo, _, ids = portal.call(_prep)
         r = _client(portal, repo).get(f"/notes/{ids['a'].id}/expand")
         assert r.status_code == 504
-        assert "took longer than 120 s" in r.json()["detail"]
+        assert "no reply within 120 s" in r.json()["detail"]
 
 
 def test_model_timeout_setting_defaults_clamps_and_resets():
@@ -122,3 +122,30 @@ def test_model_timeout_setting_defaults_clamps_and_resets():
         assert client.put("/settings", json={"model_timeout_seconds": None}).json()["model_timeout_seconds"] == 120
         assert client.put("/settings", json={"provider": "ollama"}).json()["model_timeout_seconds"] == 300
         assert client.put("/settings", json={"model_timeout_seconds": "abc"}).status_code == 422
+
+
+def test_slow_model_hits_total_deadline_then_the_summary_is_saved(monkeypatch):
+    import asyncio
+    from againpage.api import routes
+
+    class Slow:
+        calls = 0
+        async def expand_note(self, title, body, *, model):
+            Slow.calls += 1
+            await asyncio.sleep(0.4)
+            return "Worth the wait."
+
+    monkeypatch.setattr(routes, "make_provider", lambda s: Slow())
+    monkeypatch.setattr(routes, "deadline_for", lambda s: 0.1)
+    with start_blocking_portal() as portal:
+        repo, _, ids = portal.call(_prep)
+        client = _client(portal, repo)
+        url = f"/notes/{ids['a'].id}/expand"
+        r1 = client.get(url)
+        assert r1.status_code == 504 and "still writing" in r1.json()["detail"]
+        r2 = client.get(url)                       # joins the same running generation
+        assert r2.status_code == 504
+        portal.call(asyncio.sleep, 0.5)            # let the background generation finish
+        r3 = client.get(url).json()
+        assert r3["text"] == "Worth the wait." and r3["cached"] is True
+        assert Slow.calls == 1
