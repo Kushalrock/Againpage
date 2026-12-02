@@ -27,6 +27,9 @@ function client(spy: Spy, active: string[], indexed = true): ApiClient {
     triggerIssue: async () => { spy.trigger++; return { job_id: 'g' } },
     cancelJobs: async (t: string) => { spy.cancel.push(t); return { cancelled: 1 } },
     expandNote: async () => ({ title: '', text: '' }),
+    expandNoteById: async () => ({ title: '', text: '' }),
+    listNotes: async () => ({ notes: [], total: 0 }),
+    getNote: async () => { throw new Error('unused') },
     setIssueFlags: async () => ({}) as never,
     getPromptDefaults: async () => ({ writer: 'DEFAULT WRITER VOICE', note_expand: 'DEFAULT NOTE-EXPAND VOICE' }),
   }

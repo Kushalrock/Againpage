@@ -46,7 +46,7 @@ test('Reader compose-themes CTA navigates to Settings when not indexed', async (
     embed_model: 'openai/text-embedding-3-small', summary_model: 'openai/gpt-4o-mini',
     writer_model: 'anthropic/claude-3.5-sonnet', vault_note_count: 1284,
     writer_prompt: '', note_expand_prompt: '', note_expand_words: 500, sync_interval_minutes: 60,
-    engine_version: '0.1.4', min_reader_version: '0.1.0',
+    engine_version: '0.2.0', min_reader_version: '0.1.0',
   }
   const notIndexedClient: ApiClient = {
     getTodayIssue: async () => { throw new Error('not found') },
@@ -59,6 +59,9 @@ test('Reader compose-themes CTA navigates to Settings when not indexed', async (
     triggerIssue: async () => ({ job_id: 'test-generate' }),
     cancelJobs: async () => ({ cancelled: 0 }),
     expandNote: async () => ({ title: '', text: '' }),
+    expandNoteById: async () => ({ title: '', text: '' }),
+    listNotes: async () => ({ notes: [], total: 0 }),
+    getNote: async () => { throw new Error('unused') },
     setIssueFlags: async () => ({}) as never,
     getPromptDefaults: async () => ({ writer: 'DEFAULT WRITER VOICE', note_expand: 'DEFAULT NOTE-EXPAND VOICE' }),
   }
@@ -135,7 +138,7 @@ describe('App version compatibility gate', () => {
     embed_model: 'openai/text-embedding-3-small', summary_model: 'openai/gpt-4o-mini',
     writer_model: 'anthropic/claude-3.5-sonnet', vault_note_count: 1284,
     writer_prompt: '', note_expand_prompt: '', note_expand_words: 500, sync_interval_minutes: 60,
-    engine_version: '0.1.4', min_reader_version: '0.1.0',
+    engine_version: '0.2.0', min_reader_version: '0.1.0',
   }
   const baseClient: ApiClient = {
     getTodayIssue: async () => { throw new Error('not found') },
@@ -151,6 +154,9 @@ describe('App version compatibility gate', () => {
     triggerIssue: async () => ({ job_id: 'test-generate' }),
     cancelJobs: async () => ({ cancelled: 0 }),
     expandNote: async () => ({ title: '', text: '' }),
+    expandNoteById: async () => ({ title: '', text: '' }),
+    listNotes: async () => ({ notes: [], total: 0 }),
+    getNote: async () => { throw new Error('unused') },
     setIssueFlags: async () => ({}) as never,
     getPromptDefaults: async () => ({ writer: 'DEFAULT WRITER VOICE', note_expand: 'DEFAULT NOTE-EXPAND VOICE' }),
   }

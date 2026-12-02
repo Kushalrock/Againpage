@@ -9,14 +9,14 @@ export function Archive({ onOpen, onNavigate }: { onOpen: (id: string) => void; 
   const status = useStatus()
   const archive = useArchive()
   const setFlags = useSetIssueFlags()
-  const [filter, setFilter] = useState<'active' | 'inactive' | 'all'>('active')
+  const [filter, setFilter] = useState<'active' | 'favourites' | 'inactive' | 'all'>('active')
   const compact = useCompact()
   if (status.isLoading || archive.isLoading) return <div style={{ padding: 'clamp(24px,6vw,48px)' }}>Loading…</div>
   const s = status.data!
   const groups = archive.data?.groups ?? []
   const shown = groups
     .map((g) => ({ ...g, items: g.items.filter((it) =>
-      filter === 'all' ? true : filter === 'active' ? it.active : !it.active) }))
+      filter === 'all' ? true : filter === 'favourites' ? it.favorite : filter === 'active' ? it.active : !it.active) }))
     .filter((g) => g.items.length > 0)
   const empty = (archive.data?.total ?? 0) === 0
   const whenLabel = (iso: string | null) => iso ? new Date(iso).toLocaleString('en-GB',
@@ -42,7 +42,7 @@ export function Archive({ onOpen, onNavigate }: { onOpen: (id: string) => void; 
       </div>
     )
   }
-  const seg = (v: 'active' | 'inactive' | 'all', label: string) => (
+  const seg = (v: 'active' | 'favourites' | 'inactive' | 'all', label: string) => (
     <button type="button" aria-label={label} onClick={() => setFilter(v)}
       style={{ padding: '8px 14px', fontSize: 13, minHeight: 36, cursor: 'pointer', borderRadius: 5,
         border: `1px solid ${color.borderStrong}`,
@@ -76,10 +76,15 @@ export function Archive({ onOpen, onNavigate }: { onOpen: (id: string) => void; 
           Every edition Againpage has composed for you. {spellOutCount(archive.data?.total ?? 0)}{' '}
           {(archive.data?.total ?? 0) === 1 ? 'morning' : 'mornings'}, and counting.
         </p>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 18 }}>
-          {seg('active', 'Active')}{seg('inactive', 'Inactive')}{seg('all', 'All')}
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginTop: 18 }}>
+          {seg('active', 'Active')}{seg('favourites', 'Favourites')}{seg('inactive', 'Inactive')}{seg('all', 'All')}
         </div>
       </header>
+      {shown.length === 0 && (
+        <p style={{ textAlign: 'center', fontStyle: 'italic', color: color.muted, fontSize: 17, marginTop: 40 }}>
+          {filter === 'favourites' ? 'Nothing kept yet. Tap the star on an edition to keep it here.' : 'Nothing here.'}
+        </p>
+      )}
       {shown.map((g) => (
         <div key={g.label} style={{ marginTop: 40 }}>
           <div style={{ fontSize: 11, letterSpacing: '.2em', textTransform: 'uppercase', color: color.faint,

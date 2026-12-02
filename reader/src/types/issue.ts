@@ -22,4 +22,8 @@ export interface IssueResponse {
   reading_min: number; theme_label: string;
   content: IssueContent;
 }
-export interface NoteExpansion { title: string; text: string }
+export interface NoteExpansion {
+  title: string; text: string
+  // 0.2.0+ engines: saved-summary metadata
+  id?: string; model?: string; words?: number; generated_at?: string | null; cached?: boolean
+}

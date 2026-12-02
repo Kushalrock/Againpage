@@ -4,11 +4,11 @@ import { ClientContext } from '../api/queries'
 import { fixtureClient } from '../api/fixtures'
 import { NoteDrawer } from './NoteDrawer'
 
-function wrap(title: string | null, onClose: () => void = () => {}) {
+function wrap(title: string | null, onClose: () => void = () => {}, id?: string) {
   const qc = new QueryClient()
   return render(<QueryClientProvider client={qc}>
     <ClientContext.Provider value={fixtureClient}>
-      <NoteDrawer title={title} onClose={onClose} />
+      <NoteDrawer target={title ? { title, id } : null} onClose={onClose} />
     </ClientContext.Provider></QueryClientProvider>)
 }
 
@@ -29,4 +29,18 @@ test('close button fires onClose', async () => {
 test('no title → nothing fetched (no heading)', () => {
   wrap(null)
   expect(screen.queryByRole('heading')).not.toBeInTheDocument()
+})
+
+test('shows saved status, regenerate, and connected notes (by id)', async () => {
+  wrap('The Dichotomy of Control', () => {}, 'dichotomy')
+  expect(await screen.findByText('Saved')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Regenerate' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Amor Fati' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Zettelkasten as a partner · similar/ })).toBeInTheDocument()
+})
+
+test('regenerate swaps in a fresh summary', async () => {
+  wrap('Amor Fati', () => {}, 'amor-fati')
+  fireEvent.click(await screen.findByRole('button', { name: 'Regenerate' }))
+  expect(await screen.findByText('Fresh')).toBeInTheDocument()
 })

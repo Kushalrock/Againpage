@@ -5,14 +5,22 @@ import { volumeLabel } from '../../lib/masthead'
 import { Logo } from '../Logo'
 import { useCompact } from '../../hooks/useCompact'
 
-export type Screen = 'reader' | 'archive' | 'favourites' | 'settings'
+export type Screen = 'reader' | 'library' | 'archive' | 'settings'
 
-const NAV_ITEMS: { key: Screen; label: string; short: string; glyph: string }[] = [
-  { key: 'reader', label: 'Reader', short: 'Reader', glyph: '❦' },
-  { key: 'archive', label: 'The Archive', short: 'Archive', glyph: '▤' },
-  { key: 'favourites', label: 'Favourites', short: 'Favourites', glyph: '★' },
-  { key: 'settings', label: 'Settings', short: 'Settings', glyph: '⚙' },
+const NAV_ITEMS: { key: Screen; label: string; short: string }[] = [
+  { key: 'reader', label: 'Reader', short: 'Reader' },
+  { key: 'library', label: 'The Library', short: 'Library' },
+  { key: 'archive', label: 'The Archive', short: 'Archive' },
+  { key: 'settings', label: 'Settings', short: 'Settings' },
 ]
+
+// Stroke icons for the phone tab bar (currentColor).
+const ICON_PATHS: Record<Screen, ReactNode> = {
+  reader: <><rect x="3" y="4" width="14" height="16" rx="1" /><path d="M17 8h3v10a2 2 0 0 1-2 2M7 8h6M7 12h6M7 16h4" /></>,
+  library: <path d="M4 4h4v16H4zM10 4h4v16h-4zM16 5l3.5-1 2.5 15.5-3.5 1z" />,
+  archive: <><rect x="3" y="4" width="18" height="5" rx="1" /><path d="M5 9v10h14V9M10 13h4" /></>,
+  settings: <><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></>,
+}
 
 // Height of the phone tab bar, excluding the gesture-bar safe area.
 const TAB_H = 60
@@ -66,9 +74,10 @@ export function AppShell({
                   WebkitTapHighlightColor: 'transparent',
                 }}
               >
-                <span aria-hidden style={{ fontSize: 17, lineHeight: 1, color: isActive ? color.gold : color.fainter }}>
-                  {item.glyph}
-                </span>
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                  stroke={isActive ? color.gold : 'currentColor'} strokeWidth="1.6" strokeLinejoin="round">
+                  {ICON_PATHS[item.key]}
+                </svg>
                 <span style={{ fontSize: 12, letterSpacing: '.02em' }}>{item.short}</span>
               </button>
             )

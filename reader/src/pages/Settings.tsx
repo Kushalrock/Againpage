@@ -5,6 +5,7 @@ import { AiSourcePanel } from '../components/settings/AiSourcePanel'
 import { PreferencesPanel } from '../components/settings/PreferencesPanel'
 import { AdvancedPanel } from '../components/settings/AdvancedPanel'
 import { ConnectionPanel } from '../components/settings/ConnectionPanel'
+import { TimeoutsPanel } from '../components/settings/TimeoutsPanel'
 import { color, font } from '../theme/tokens'
 import type { SettingsPatch } from '../types/settings'
 
@@ -60,6 +61,8 @@ export function Settings() {
       />
 
       <PreferencesPanel settings={data} onChange={(patch) => scheduleSave(patch)} />
+
+      <TimeoutsPanel modelTimeout={data.model_timeout_seconds ?? 120} />
 
       <AdvancedPanel noteCount={data.vault_note_count} settings={data} />
 

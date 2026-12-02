@@ -2,6 +2,7 @@ import type { ApiClient } from './client'
 import type { IssueResponse } from '../types/issue'
 import type { ArchiveResponse } from '../types/archive'
 import type { Settings, SettingsResponse, SettingsPatch } from '../types/settings'
+import type { LibraryNote, NoteDetail } from '../types/library'
 
 export const STATUS: import('../types/status').AppStatus = {
   indexed: true, theme_count: 12, note_count: 1284, issue_count: 47,
@@ -348,23 +349,57 @@ const SETTINGS: Settings = {
 }
 const vaultNoteCount = 1284
 
+
+const STOIC = { id: 't-stoic', label: 'Stoicism' }
+const HABITS = { id: 't-habits', label: 'Habits' }
+const WRITING = { id: 't-writing', label: 'Writing' }
+const note = (id: string, title: string, summary: string, themes: LibraryNote['themes'], extra: Partial<LibraryNote> = {}): LibraryNote => ({
+  id, title, vault_path: `/vault/${id}.md`, summary, tags: [], themes, link_count: 0,
+  updated_at: '2026-06-28T09:00:00Z', featured_issue_no: null, featured_date: null,
+  has_summary: false, substantive: true, ...extra })
+
+export const LIBRARY: LibraryNote[] = [
+  note('amor-fati', 'Amor Fati', 'Love what happens, not merely endure it.', [STOIC],
+    { link_count: 2, featured_issue_no: 47, featured_date: '2026-06-30', has_summary: true, updated_at: '2026-06-29T09:00:00Z' }),
+  note('dichotomy', 'The Dichotomy of Control', 'Spend effort only on what is up to you.', [STOIC],
+    { link_count: 3, featured_issue_no: 47, featured_date: '2026-06-30', tags: ['stoics'] }),
+  note('identity-habits', 'Identity-based habits', 'Every action is a vote for who you become.', [HABITS],
+    { link_count: 1, featured_issue_no: 46, featured_date: '2026-06-29', updated_at: '2026-06-20T09:00:00Z' }),
+  note('zettelkasten', 'Zettelkasten as a partner', 'A slip-box that answers back when you link it.', [WRITING],
+    { link_count: 5, updated_at: '2026-06-25T09:00:00Z', tags: ['pkm'] }),
+  note('scratch', 'Scratchpad', '', [], { substantive: false, updated_at: '2026-06-01T09:00:00Z' }),
+]
+
+export const NOTE_DETAIL = (id: string): NoteDetail => {
+  const n = LIBRARY.find((x) => x.id === id) ?? LIBRARY[0]
+  return { ...n,
+    links: LIBRARY.filter((x) => x.id !== n.id && x.themes[0]?.id === n.themes[0]?.id).map(({ id, title }) => ({ id, title })),
+    similar: [{ id: 'zettelkasten', title: 'Zettelkasten as a partner' }].filter((x) => x.id !== n.id) }
+}
+
+const expansion = (title: string, id?: string) => ({ id, title, model: SETTINGS.summary_model, words: 500,
+  generated_at: '2026-12-01T10:00:00Z', cached: true,
+  text: `**${title}** — a fuller, ~500-word standalone reading of this note would appear here, unfolding its `
+    + `core thesis, the reasoning, the key distinctions, and the takeaway.` })
+
 export const fixtureClient: ApiClient = {
   getTodayIssue: async () => AMOR_FATI,
   getIssue: async () => AMOR_FATI,
   getArchive: async () => ARCHIVE,
   getSettings: async (): Promise<SettingsResponse> => ({ ...SETTINGS, vault_note_count: vaultNoteCount,
-    engine_version: '0.1.4', min_reader_version: '0.1.0' }),
+    engine_version: '0.2.0', min_reader_version: '0.1.0', model_timeout_seconds: SETTINGS.model_timeout_seconds ?? 120 }),
   saveSettings: async (patch: SettingsPatch): Promise<SettingsResponse> => {
     Object.assign(SETTINGS, patch)
-    return { ...SETTINGS, vault_note_count: vaultNoteCount, engine_version: '0.1.4', min_reader_version: '0.1.0' }
+    return { ...SETTINGS, vault_note_count: vaultNoteCount, engine_version: '0.2.0', min_reader_version: '0.1.0', model_timeout_seconds: SETTINGS.model_timeout_seconds ?? 120 }
   },
   getStatus: async () => STATUS,
   reindex: async () => ({ job_id: 'fixture-ingest' }),
   triggerIssue: async () => ({ job_id: 'fixture-generate' }),
   cancelJobs: async () => ({ cancelled: 0 }),
-  expandNote: async (title: string) => ({ title,
-    text: `**${title}** — a fuller, ~500-word standalone reading of this note would appear here, unfolding its `
-      + `core thesis, the reasoning, the key distinctions, and the takeaway.` }),
+  expandNote: async (title: string) => expansion(title, LIBRARY.find((n) => n.title === title)?.id),
+  expandNoteById: async (id: string, force?: boolean) => ({ ...expansion(NOTE_DETAIL(id).title, id), cached: !force }),
+  listNotes: async () => ({ notes: LIBRARY, total: LIBRARY.length }),
+  getNote: async (id: string) => NOTE_DETAIL(id),
   setIssueFlags: async (id, patch) => ({ id, active: patch.active ?? true, favorite: patch.favorite ?? false }),
   getPromptDefaults: async () => ({ writer: 'DEFAULT WRITER VOICE', note_expand: 'DEFAULT NOTE-EXPAND VOICE' }),
 }

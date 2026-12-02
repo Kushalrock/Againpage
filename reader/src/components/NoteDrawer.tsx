@@ -1,16 +1,31 @@
 import Markdown from 'react-markdown'
-import { useExpandNote } from '../api/queries'
-import { isConnectionError } from '../api/http'
+import { useExpandNote, useLibrary, useNote, useRegenerateNote } from '../api/queries'
+import { themeColorMap } from '../lib/themeColors'
+import { expandError } from '../lib/expandError'
 import { color, font } from '../theme/tokens'
+import type { NoteRef, NoteTarget } from '../types/library'
 
 /**
- * Slide-in side drawer that shows a rich ~500-word standalone reading of a
- * single note, fetched on demand (and cached per note). Opened by clicking a
- * note in the edition; the edition stays visible beside it.
+ * Slide-in drawer (full-width sheet on phones) with the long standalone
+ * summary of one note. Opened from an edition (by title) or the Library (by
+ * id). The engine saves summaries, so reopening a note is instant; Regenerate
+ * forces a fresh one. Linked and similar notes open in place via onNavigate.
  */
-export function NoteDrawer({ title, onClose }: { title: string | null; onClose: () => void }) {
-  const q = useExpandNote(title)
-  const open = !!title
+export function NoteDrawer({ target, onClose, onNavigate }: {
+  target: NoteTarget | null
+  onClose: () => void
+  onNavigate?: (next: NoteTarget) => void
+}) {
+  const q = useExpandNote(target)
+  const regen = useRegenerateNote(target)
+  const noteId = target?.id ?? q.data?.id
+  const detail = useNote(noteId)
+  const lib = useLibrary()
+  const themeColors = themeColorMap((lib.data?.notes ?? []).flatMap((n) => n.themes))
+  const open = !!target
+  const title = target?.title ?? ''
+  const busy = q.isLoading || regen.isPending
+  const error = regen.error ?? q.error
   return (
     <>
       <div
@@ -29,33 +44,64 @@ export function NoteDrawer({ title, onClose }: { title: string | null; onClose: 
           display: 'flex', flexDirection: 'column',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16,
-          padding: 'clamp(18px,5vw,26px) clamp(18px,4vw,40px) clamp(14px,4vw,18px)', borderBottom: `1px solid ${color.border}` }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 11, letterSpacing: '.18em', textTransform: 'uppercase',
-              color: color.faint, fontWeight: 600 }}>The note, in full</div>
-            <h2 style={{ fontFamily: font.display, fontWeight: 600, fontSize: 'clamp(23px,3.4vw,34px)',
-              lineHeight: 1.1, color: color.inkStrong, margin: '8px 0 0', letterSpacing: '-.01em' }}>
-              {title}
-            </h2>
+        <div style={{ padding: 'clamp(18px,5vw,26px) clamp(18px,4vw,40px) clamp(14px,4vw,18px)',
+          borderBottom: `1px solid ${color.border}`, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 11, letterSpacing: '.18em', textTransform: 'uppercase',
+                color: color.muted, fontWeight: 600 }}>The note, in full</div>
+              <h2 style={{ fontFamily: font.display, fontWeight: 600, fontSize: 'clamp(23px,3.4vw,34px)',
+                lineHeight: 1.1, color: color.inkStrong, margin: '8px 0 0', letterSpacing: '-.01em' }}>
+                {title}
+              </h2>
+            </div>
+            <button type="button" onClick={onClose} aria-label="close"
+              style={{ background: 'transparent', border: 'none', fontSize: 30, lineHeight: 1,
+                color: color.faint, cursor: 'pointer', padding: '4px 8px', margin: '-4px -8px 0 0', flex: '0 0 auto' }}>×</button>
           </div>
-          <button type="button" onClick={onClose} aria-label="close"
-            style={{ background: 'transparent', border: 'none', fontSize: 30, lineHeight: 1,
-              color: color.faint, cursor: 'pointer', padding: '4px 8px', margin: '-4px -8px 0 0', flex: '0 0 auto' }}>×</button>
+
+          {detail.data && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 12px', fontSize: 12.5, color: color.muted }}>
+              {detail.data.themes.slice(0, 2).map((t) => (
+                <span key={t.id} style={{ color: themeColors.get(t.id) ?? color.accent, fontWeight: 600, letterSpacing: '.08em',
+                  textTransform: 'uppercase', fontSize: 11 }}>{t.label}</span>
+              ))}
+              <span style={{ fontFamily: font.mono, fontSize: 11.5, wordBreak: 'break-all' }}>{shortPath(detail.data.vault_path)}</span>
+              {detail.data.featured_issue_no != null && <span>Featured · No. {detail.data.featured_issue_no}</span>}
+            </div>
+          )}
+
+          {q.data && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+              background: color.card, border: `1px solid ${color.chipBorder}`, borderRadius: 8, padding: '8px 10px 8px 12px' }}>
+              <div style={{ fontSize: 12.5, lineHeight: 1.4, color: color.muted, minWidth: 0 }}>
+                <span style={{ color: color.ok, fontWeight: 600 }}>{q.data.cached ? 'Saved' : 'Fresh'}</span>
+                {q.data.words ? ` · ${q.data.words} words` : ''}
+                {q.data.generated_at ? ` · ${dateLabel(q.data.generated_at)}` : ''}
+                {q.data.model && <><br /><span style={{ fontFamily: font.mono, fontSize: 11, wordBreak: 'break-all' }}>{q.data.model}</span></>}
+              </div>
+              <button type="button" onClick={() => regen.mutate()} disabled={busy}
+                style={{ flex: '0 0 auto', height: 38, padding: '0 14px', borderRadius: 6, border: `1px solid ${color.borderStrong}`,
+                  background: 'transparent', color: color.inkStrong, fontFamily: font.body, fontSize: 14,
+                  cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.55 : 1 }}>
+                {regen.isPending ? 'Regenerating…' : 'Regenerate'}
+              </button>
+            </div>
+          )}
         </div>
 
-        <div style={{ overflowY: 'auto', overscrollBehavior: 'contain', overflowWrap: 'break-word', padding: '24px clamp(18px,4vw,40px) 48px' }}>
-          {q.isLoading && (
-            <div style={{ fontSize: 16, color: color.muted, fontStyle: 'italic' }}>
-              Reading {title} closely…
+        <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', overflowWrap: 'break-word', padding: '24px clamp(18px,4vw,40px) 32px' }}>
+          {busy && (
+            <div style={{ fontSize: 16, color: color.muted, fontStyle: 'italic', marginBottom: 18 }}>
+              Reading {title} closely… large or free models can take a minute or two.
             </div>
           )}
-          {q.isError && (
-            <div style={{ fontSize: 15, color: color.accent }}>
-              {expandError(q.error)}
+          {error && !busy && (
+            <div style={{ fontSize: 15, color: color.accent, lineHeight: 1.5 }}>
+              {expandError(error)}
             </div>
           )}
-          {q.data && (
+          {q.data && !regen.isPending && (
             <div style={{ fontSize: 'clamp(16.5px,4.3vw,17.5px)', lineHeight: 1.72, color: color.inkBody, fontFamily: font.body }}>
               <Markdown components={{
                 p: ({ children }) => <p style={{ margin: '0 0 18px' }}>{children}</p>,
@@ -69,18 +115,41 @@ export function NoteDrawer({ title, onClose }: { title: string | null; onClose: 
             </div>
           )}
         </div>
+
+        {detail.data && (detail.data.links.length > 0 || detail.data.similar.length > 0) && (
+          <div style={{ padding: '14px clamp(18px,4vw,40px) 18px', borderTop: `1px solid ${color.border}`,
+            background: color.paperAlt, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: 11, letterSpacing: '.18em', textTransform: 'uppercase', color: color.muted, fontWeight: 600 }}>
+              Connected notes</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {detail.data.links.map((n) => <NoteChip key={n.id} note={n} onOpen={onNavigate} />)}
+              {detail.data.similar.map((n) => <NoteChip key={n.id} note={n} onOpen={onNavigate} similar />)}
+            </div>
+          </div>
+        )}
       </aside>
     </>
   )
 }
 
-function expandError(e: unknown): string {
-  if (isConnectionError(e)) {
-    return (e as Error).message === 'timeout'
-      ? "The summary model took too long to answer. Free or very large models can be slow — close this and try again, or pick a faster summary model in Settings."
-      : "Couldn't reach the engine to expand this note. Check your connection and the engine URL in Settings."
-  }
-  const msg = e instanceof Error ? e.message : ''
-  if (/→ 404/.test(msg)) return "This note isn't in the index any more — re-index your notes in Settings."
-  return `Couldn't expand this note — check the summary model in Settings.${msg ? ` (${msg})` : ''}`
+function NoteChip({ note, onOpen, similar }: { note: NoteRef; onOpen?: (t: NoteTarget) => void; similar?: boolean }) {
+  return (
+    <button type="button" onClick={() => onOpen?.({ id: note.id, title: note.title })}
+      title={similar ? 'Similar, but you never linked these' : 'Linked'}
+      style={{ minHeight: 34, padding: '4px 12px', borderRadius: 6, fontFamily: font.body, fontSize: 14, cursor: onOpen ? 'pointer' : 'default',
+        border: similar ? `1.5px dashed ${color.goldDim}` : `1px solid ${color.borderStrong}`,
+        background: similar ? 'transparent' : color.card, color: similar ? color.muted : color.inkStrong,
+        fontStyle: similar ? 'italic' : 'normal', textAlign: 'left' }}>
+      {note.title}{similar ? ' · similar' : ''}
+    </button>
+  )
+}
+
+function shortPath(p: string): string {
+  return p.replace(/^.*\/([^/]+\/[^/]+)$/, '$1')
+}
+
+function dateLabel(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }

@@ -1,5 +1,6 @@
 import type { IssueResponse, NoteExpansion } from '../types/issue'
 import type { ArchiveResponse } from '../types/archive'
+import type { LibraryResponse, NoteDetail } from '../types/library'
 
 export interface ApiClient {
   getTodayIssue(): Promise<IssueResponse>
@@ -11,7 +12,10 @@ export interface ApiClient {
   reindex(force?: boolean): Promise<{ job_id: string }>
   triggerIssue(): Promise<{ job_id: string }>
   cancelJobs(type: string): Promise<{ cancelled: number }>
-  expandNote(title: string): Promise<NoteExpansion>
+  expandNote(title: string, force?: boolean): Promise<NoteExpansion>
+  expandNoteById(id: string, force?: boolean): Promise<NoteExpansion>
+  listNotes(): Promise<LibraryResponse>
+  getNote(id: string): Promise<NoteDetail>
   setIssueFlags(id: string, patch: { active?: boolean; favorite?: boolean }): Promise<{ id: string; active: boolean; favorite: boolean }>
   getPromptDefaults(): Promise<{ writer: string; note_expand: string }>
 }

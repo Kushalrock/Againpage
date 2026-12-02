@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { AppShell } from './components/shell/AppShell'
 import { Reader } from './pages/Reader'
 import { Archive } from './pages/Archive'
-import { Favourites } from './pages/Favourites'
+import { Library } from './pages/Library'
 import { Settings } from './pages/Settings'
 import { Onboarding } from './pages/Onboarding'
 import { useSettings, useStatus } from './api/queries'
@@ -13,7 +13,7 @@ import { VersionMismatch } from './components/VersionMismatch'
 import { checkCompat } from './lib/versionCompat'
 import { READER_VERSION, MIN_ENGINE_VERSION } from './version'
 
-type Screen = 'reader' | 'archive' | 'favourites' | 'settings'
+type Screen = 'reader' | 'library' | 'archive' | 'settings'
 
 export default function App() {
   const { data: settings, isLoading, isError, refetch } = useSettings()
@@ -71,7 +71,7 @@ export default function App() {
       {screen === 'archive' && (
         <Archive onOpen={(id) => { setIssueId(id); setScreen('reader') }} onNavigate={(s) => navigate(s as Screen)} />
       )}
-      {screen === 'favourites' && <Favourites onOpen={(id) => { setIssueId(id); setScreen('reader') }} />}
+      {screen === 'library' && <Library />}
       {screen === 'settings' && <Settings />}
     </AppShell>
   )

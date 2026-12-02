@@ -16,6 +16,9 @@ function mk(status: AppStatus, populated: boolean): ApiClient {
     getStatus: async () => status, reindex: async () => ({ job_id: 'i' }), triggerIssue: async () => ({ job_id: 'g' }),
     cancelJobs: async () => ({ cancelled: 0 }),
     expandNote: async () => ({ title: '', text: '' }),
+    expandNoteById: async () => ({ title: '', text: '' }),
+    listNotes: async () => ({ notes: [], total: 0 }),
+    getNote: async () => { throw new Error('unused') },
     setIssueFlags: async () => ({}) as never,
     getPromptDefaults: async () => ({ writer: 'DEFAULT WRITER VOICE', note_expand: 'DEFAULT NOTE-EXPAND VOICE' }) }
 }

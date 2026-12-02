@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { IssueResponse } from '../types/issue'
+import type { NoteTarget } from '../types/library'
 import { cfg } from '../lib/readingLength'
 import { color } from '../theme/tokens'
 import { useCompact } from '../hooks/useCompact'
@@ -18,7 +19,8 @@ import { Colophon } from './sections/Colophon'
 export function Issue({ issue, minutes }: { issue: IssueResponse; minutes: number }) {
   const c = cfg(minutes)
   const { content } = issue
-  const [openNote, setOpenNote] = useState<string | null>(null)
+  const [openNote, setOpenNote] = useState<NoteTarget | null>(null)
+  const openByTitle = (title: string) => setOpenNote({ title })
   const compact = useCompact()
   const dateLabel = new Date(issue.issue_date + 'T00:00:00').toLocaleDateString('en-GB',
     { weekday: 'long', day: 'numeric', month: 'long' })
@@ -27,17 +29,17 @@ export function Issue({ issue, minutes }: { issue: IssueResponse; minutes: numbe
       <div style={{ maxWidth: 900, margin: '0 auto' }}>
         <Masthead issueNo={issue.issue_no} dateLabel={dateLabel} />
         <EditionHead dek={content.dek} title={content.title}
-          standfirst={content.standfirst} sources={content.sources} onOpenNote={setOpenNote} />
+          standfirst={content.standfirst} sources={content.sources} onOpenNote={openByTitle} />
         <Lead source={content.lead} />
         <Connections items={content.connections.slice(0, c.connections)} />
-        {c.summaries && <StandaloneSummaries items={content.standalone_summaries} onOpenNote={setOpenNote} />}
+        {c.summaries && <StandaloneSummaries items={content.standalone_summaries} onOpenNote={openByTitle} />}
         <Questions items={content.questions.slice(0, c.questions)} />
         {c.apply && <Apply items={content.apply.slice(0, c.applyN)} />}
         {c.wildcard && content.wildcard && <Wildcard wildcard={content.wildcard} />}
         {c.forgotten && content.forgotten && <Forgotten forgotten={content.forgotten} />}
         <Colophon issueNo={issue.issue_no} />
       </div>
-      <NoteDrawer title={openNote} onClose={() => setOpenNote(null)} />
+      <NoteDrawer target={openNote} onClose={() => setOpenNote(null)} onNavigate={setOpenNote} />
     </article>
   )
 }

@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ApiClient } from './client'
 import { httpClient } from './http'
 import type { SettingsPatch } from '../types/settings'
+import type { NoteTarget } from '../types/library'
+import { setModelTimeoutSec } from '../lib/timeouts'
 
 export const ClientContext = createContext<ApiClient>(httpClient())
 export const useClient = () => useContext(ClientContext)
@@ -12,10 +14,34 @@ export function useTodayIssue(opts?: { refetchInterval?: number | false }) {
   return useQuery({ queryKey: ['issue', 'today'], queryFn: () => client.getTodayIssue(),
     refetchInterval: opts?.refetchInterval ?? false, retry: false })
 }
-export function useExpandNote(title: string | null) {
+const expandKey = (t: NoteTarget | null) => ['note-expand', t ? (t.id ?? `title:${t.title}`) : null]
+
+/** The long summary of one note — by id (Library) or title (editions). The
+ * engine saves it, so reopening is instant; cached here for the session too. */
+export function useExpandNote(target: NoteTarget | null) {
   const client = useClient()
-  return useQuery({ queryKey: ['note-expand', title], queryFn: () => client.expandNote(title!),
-    enabled: !!title, staleTime: Infinity, retry: false })   // cache per note for the session
+  return useQuery({ queryKey: expandKey(target),
+    queryFn: () => (target!.id ? client.expandNoteById(target!.id) : client.expandNote(target!.title)),
+    enabled: !!target, staleTime: Infinity, retry: false })
+}
+export function useRegenerateNote(target: NoteTarget | null) {
+  const client = useClient()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => (target!.id ? client.expandNoteById(target!.id, true) : client.expandNote(target!.title, true)),
+    onSuccess: (data) => {
+      queryClient.setQueryData(expandKey(target), data)
+      queryClient.invalidateQueries({ queryKey: ['library'] })
+    },
+  })
+}
+export function useLibrary() {
+  const client = useClient()
+  return useQuery({ queryKey: ['library'], queryFn: () => client.listNotes() })
+}
+export function useNote(id: string | undefined) {
+  const client = useClient()
+  return useQuery({ queryKey: ['note', id], queryFn: () => client.getNote(id!), enabled: !!id, retry: false })
 }
 export function useIssue(id: string | undefined, opts?: { enabled?: boolean }) {
   const client = useClient()
@@ -31,7 +57,11 @@ export function useSettings() {
   // retry:false — on a fresh install the engine is often unreachable (no URL
   // set yet); retrying 3× with backoff just stalls the "Loading…" gate for
   // seconds before onboarding can appear. Fail fast and show onboarding.
-  return useQuery({ queryKey: ['settings'], queryFn: () => client.getSettings(), retry: false })
+  return useQuery({ queryKey: ['settings'], retry: false, queryFn: async () => {
+    const s = await client.getSettings()
+    setModelTimeoutSec(s.model_timeout_seconds)   // AI requests wait a bit longer than the engine
+    return s
+  } })
 }
 export function useSaveSettings() {
   const client = useClient()
@@ -39,6 +69,7 @@ export function useSaveSettings() {
   return useMutation({
     mutationFn: (patch: SettingsPatch) => client.saveSettings(patch),
     onSuccess: (data) => {
+      setModelTimeoutSec(data.model_timeout_seconds)
       queryClient.setQueryData(['settings'], data)
       queryClient.invalidateQueries({ queryKey: ['status'] })   // delivery/cadence/timezone move next_edition_at
     },

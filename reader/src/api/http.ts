@@ -1,5 +1,6 @@
 import type { ApiClient } from './client'
 import { apiBase } from './base'
+import { generalTimeoutMs, aiTimeoutMs } from '../lib/timeouts'
 
 export class ConnectionError extends Error {
   constructor(message = 'engine unreachable') { super(message); this.name = 'ConnectionError' }
@@ -29,13 +30,10 @@ export function httpClient(baseUrl?: string): ApiClient {
   // full app restart. An explicit `baseUrl` (e.g. in tests) still pins it.
   const base = () => baseUrl ?? apiBase()
   // Abort a request that hangs (e.g. an engine URL that routes but never
-  // answers) so the UI surfaces an error instead of spinning forever.
-  const TIMEOUT_MS = 20000
-  // Note expansion is a single long LLM generation (~500 words); slow/free
-  // models routinely need well over 20s. Keep it above the engine's own 120s
-  // provider timeout so the engine — not the reader — decides when it failed.
-  const EXPAND_TIMEOUT_MS = 150000
-  const withTimeout = async (p: string, init?: RequestInit, timeoutMs = TIMEOUT_MS) => {
+  // answers) so the UI surfaces an error instead of spinning forever. The
+  // general timeout is per device; AI generation (note summaries) waits a
+  // little longer than the engine's own model timeout (see lib/timeouts).
+  const withTimeout = async (p: string, init?: RequestInit, timeoutMs = generalTimeoutMs()) => {
     const ctrl = new AbortController()
     const timer = setTimeout(() => ctrl.abort(), timeoutMs)
     let res: Response
@@ -79,7 +77,12 @@ export function httpClient(baseUrl?: string): ApiClient {
     reindex: (force?: boolean) => post(force ? '/reindex?force=true' : '/reindex'),
     triggerIssue: () => post('/trigger'),
     cancelJobs: (type: string) => post('/jobs/cancel?type=' + encodeURIComponent(type)),
-    expandNote: (title: string) => withTimeout('/notes/expand?title=' + encodeURIComponent(title), undefined, EXPAND_TIMEOUT_MS),
+    expandNote: (title: string, force = false) =>
+      withTimeout('/notes/expand?title=' + encodeURIComponent(title) + (force ? '&force=true' : ''), undefined, aiTimeoutMs()),
+    expandNoteById: (id: string, force = false) =>
+      withTimeout(`/notes/${encodeURIComponent(id)}/expand` + (force ? '?force=true' : ''), undefined, aiTimeoutMs()),
+    listNotes: () => get('/notes'),
+    getNote: (id: string) => get(`/notes/${encodeURIComponent(id)}`),
     setIssueFlags: (id, body) => patch(`/issues/${id}`, body),
     getPromptDefaults: () => get('/prompts/defaults'),
   }
