@@ -39,6 +39,10 @@ export function useLibrary() {
   const client = useClient()
   return useQuery({ queryKey: ['library'], queryFn: () => client.listNotes() })
 }
+export function useGraph() {
+  const client = useClient()
+  return useQuery({ queryKey: ['graph'], queryFn: () => client.getGraph() })
+}
 export function useNote(id: string | undefined) {
   const client = useClient()
   return useQuery({ queryKey: ['note', id], queryFn: () => client.getNote(id!), enabled: !!id, retry: false })

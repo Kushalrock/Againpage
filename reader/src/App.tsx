@@ -3,6 +3,7 @@ import { AppShell } from './components/shell/AppShell'
 import { Reader } from './pages/Reader'
 import { Archive } from './pages/Archive'
 import { Library } from './pages/Library'
+import { MindMap } from './pages/MindMap'
 import { Settings } from './pages/Settings'
 import { Onboarding } from './pages/Onboarding'
 import { useSettings, useStatus } from './api/queries'
@@ -13,7 +14,7 @@ import { VersionMismatch } from './components/VersionMismatch'
 import { checkCompat } from './lib/versionCompat'
 import { READER_VERSION, MIN_ENGINE_VERSION } from './version'
 
-type Screen = 'reader' | 'library' | 'archive' | 'settings'
+type Screen = 'reader' | 'library' | 'map' | 'archive' | 'settings'
 
 export default function App() {
   const { data: settings, isLoading, isError, refetch } = useSettings()
@@ -21,6 +22,7 @@ export default function App() {
   useEditionNotifications(status.data?.next_edition_at ?? null)
   const [screen, setScreen] = useState<Screen>('reader')
   const [issueId, setIssueId] = useState<string | null>(null)
+  const [mapFocus, setMapFocus] = useState<string | null>(null)
   const [onboarded, setOnboarded] = useState(false)
   const [reOnboard, setReOnboard] = useState(false)
 
@@ -28,6 +30,7 @@ export default function App() {
   // Reader falls back to today's.
   function navigate(s: Screen) {
     if (s === 'reader') setIssueId(null)
+    if (s === 'map') setMapFocus(null)
     setScreen(s)
   }
 
@@ -71,7 +74,8 @@ export default function App() {
       {screen === 'archive' && (
         <Archive onOpen={(id) => { setIssueId(id); setScreen('reader') }} onNavigate={(s) => navigate(s as Screen)} />
       )}
-      {screen === 'library' && <Library />}
+      {screen === 'library' && <Library onShowOnMap={(id) => { setMapFocus(id); setScreen('map') }} />}
+      {screen === 'map' && <MindMap key={mapFocus ?? 'map'} focusId={mapFocus} />}
       {screen === 'settings' && <Settings />}
     </AppShell>
   )

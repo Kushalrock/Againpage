@@ -11,7 +11,27 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Create the draft release ONCE before the matrix starts. Without this the
+  # three platform builds race and each creates its own draft (v0.2.0 shipped
+  # with its installers split across three drafts).
+  draft:
+    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create the draft release (if missing)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --prerelease \
+              --title "Againpage $TAG" --notes "Againpage reader desktop app (alpha)."
+
   build:
+    needs: draft
+    if: ${{ !cancelled() && (needs.draft.result == 'success' || needs.draft.result == 'skipped') }}
     permissions:
       contents: write
     strategy:

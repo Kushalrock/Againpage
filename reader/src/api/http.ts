@@ -83,6 +83,7 @@ export function httpClient(baseUrl?: string): ApiClient {
       withTimeout(`/notes/${encodeURIComponent(id)}/expand` + (force ? '?force=true' : ''), undefined, aiTimeoutMs()),
     listNotes: () => get('/notes'),
     getNote: (id: string) => get(`/notes/${encodeURIComponent(id)}`),
+    getGraph: () => get('/graph'),
     setIssueFlags: (id, body) => patch(`/issues/${id}`, body),
     getPromptDefaults: () => get('/prompts/defaults'),
   }

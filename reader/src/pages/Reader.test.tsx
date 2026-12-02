@@ -17,6 +17,7 @@ function mk(status: AppStatus, hasIssue: boolean): ApiClient {
     expandNoteById: async () => ({ title: '', text: '' }),
     listNotes: async () => ({ notes: [], total: 0 }),
     getNote: async () => { throw new Error('unused') },
+    getGraph: async () => ({ themes: [], nodes: [], links: [], similar: [] }),
     setIssueFlags: async () => ({}) as never,
     getPromptDefaults: async () => ({ writer: 'DEFAULT WRITER VOICE', note_expand: 'DEFAULT NOTE-EXPAND VOICE' }),
   }

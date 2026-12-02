@@ -5,11 +5,12 @@ import { volumeLabel } from '../../lib/masthead'
 import { Logo } from '../Logo'
 import { useCompact } from '../../hooks/useCompact'
 
-export type Screen = 'reader' | 'library' | 'archive' | 'settings'
+export type Screen = 'reader' | 'library' | 'map' | 'archive' | 'settings'
 
 const NAV_ITEMS: { key: Screen; label: string; short: string }[] = [
   { key: 'reader', label: 'Reader', short: 'Reader' },
   { key: 'library', label: 'The Library', short: 'Library' },
+  { key: 'map', label: 'The Map', short: 'Map' },
   { key: 'archive', label: 'The Archive', short: 'Archive' },
   { key: 'settings', label: 'Settings', short: 'Settings' },
 ]
@@ -18,6 +19,7 @@ const NAV_ITEMS: { key: Screen; label: string; short: string }[] = [
 const ICON_PATHS: Record<Screen, ReactNode> = {
   reader: <><rect x="3" y="4" width="14" height="16" rx="1" /><path d="M17 8h3v10a2 2 0 0 1-2 2M7 8h6M7 12h6M7 16h4" /></>,
   library: <path d="M4 4h4v16H4zM10 4h4v16h-4zM16 5l3.5-1 2.5 15.5-3.5 1z" />,
+  map: <><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="8" r="2.5" /><circle cx="10" cy="18" r="2.5" /><path d="M8.4 6.4l7.2 1.2M6.8 8.4l2.3 7.2M16.6 10.1l-5.2 5.8" /></>,
   archive: <><rect x="3" y="4" width="18" height="5" rx="1" /><path d="M5 9v10h14V9M10 13h4" /></>,
   settings: <><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></>,
 }

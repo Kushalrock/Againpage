@@ -3,6 +3,7 @@ import type { IssueResponse } from '../types/issue'
 import type { ArchiveResponse } from '../types/archive'
 import type { Settings, SettingsResponse, SettingsPatch } from '../types/settings'
 import type { LibraryNote, NoteDetail } from '../types/library'
+import type { GraphResponse } from '../types/graph'
 
 export const STATUS: import('../types/status').AppStatus = {
   indexed: true, theme_count: 12, note_count: 1284, issue_count: 47,
@@ -382,15 +383,23 @@ const expansion = (title: string, id?: string) => ({ id, title, model: SETTINGS.
   text: `**${title}** — a fuller, ~500-word standalone reading of this note would appear here, unfolding its `
     + `core thesis, the reasoning, the key distinctions, and the takeaway.` })
 
+export const GRAPH: GraphResponse = {
+  themes: [{ ...HABITS, count: 1 }, { ...STOIC, count: 2 }, { ...WRITING, count: 1 }],
+  nodes: LIBRARY.map((n) => ({ id: n.id, title: n.title, theme_id: n.themes[0]?.id ?? null,
+    link_count: n.link_count, updated_at: n.updated_at, substantive: n.substantive })),
+  links: [{ a: 'amor-fati', b: 'dichotomy' }, { a: 'identity-habits', b: 'zettelkasten' }],
+  similar: [{ a: 'dichotomy', b: 'zettelkasten', score: 0.71 }],
+}
+
 export const fixtureClient: ApiClient = {
   getTodayIssue: async () => AMOR_FATI,
   getIssue: async () => AMOR_FATI,
   getArchive: async () => ARCHIVE,
   getSettings: async (): Promise<SettingsResponse> => ({ ...SETTINGS, vault_note_count: vaultNoteCount,
-    engine_version: '0.2.0', min_reader_version: '0.1.0', model_timeout_seconds: SETTINGS.model_timeout_seconds ?? 120 }),
+    engine_version: '0.2.1', min_reader_version: '0.1.0', model_timeout_seconds: SETTINGS.model_timeout_seconds ?? 120 }),
   saveSettings: async (patch: SettingsPatch): Promise<SettingsResponse> => {
     Object.assign(SETTINGS, patch)
-    return { ...SETTINGS, vault_note_count: vaultNoteCount, engine_version: '0.2.0', min_reader_version: '0.1.0', model_timeout_seconds: SETTINGS.model_timeout_seconds ?? 120 }
+    return { ...SETTINGS, vault_note_count: vaultNoteCount, engine_version: '0.2.1', min_reader_version: '0.1.0', model_timeout_seconds: SETTINGS.model_timeout_seconds ?? 120 }
   },
   getStatus: async () => STATUS,
   reindex: async () => ({ job_id: 'fixture-ingest' }),
@@ -400,6 +409,7 @@ export const fixtureClient: ApiClient = {
   expandNoteById: async (id: string, force?: boolean) => ({ ...expansion(NOTE_DETAIL(id).title, id), cached: !force }),
   listNotes: async () => ({ notes: LIBRARY, total: LIBRARY.length }),
   getNote: async (id: string) => NOTE_DETAIL(id),
+  getGraph: async () => GRAPH,
   setIssueFlags: async (id, patch) => ({ id, active: patch.active ?? true, favorite: patch.favorite ?? false }),
   getPromptDefaults: async () => ({ writer: 'DEFAULT WRITER VOICE', note_expand: 'DEFAULT NOTE-EXPAND VOICE' }),
 }

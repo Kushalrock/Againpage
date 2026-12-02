@@ -15,7 +15,7 @@ const SORTS: { value: LibrarySort; label: string }[] = [
 ]
 
 /** Every note in the vault folders, searchable, with an on-demand summary for any of them. */
-export function Library() {
+export function Library({ onShowOnMap }: { onShowOnMap?: (noteId: string) => void } = {}) {
   const lib = useLibrary()
   const [query, setQuery] = useState('')
   const [themeId, setThemeId] = useState<string | null>(null)
@@ -103,7 +103,7 @@ export function Library() {
         {shown.map((n) => <Row key={n.id} n={n} now={now} colors={colors} onOpen={() => setOpen({ id: n.id, title: n.title })} />)}
       </div>
 
-      <NoteDrawer target={open} onClose={() => setOpen(null)} onNavigate={setOpen} />
+      <NoteDrawer target={open} onClose={() => setOpen(null)} onNavigate={setOpen} onShowOnMap={onShowOnMap} />
     </div>
   )
 }

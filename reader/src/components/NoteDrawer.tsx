@@ -11,10 +11,11 @@ import type { NoteRef, NoteTarget } from '../types/library'
  * id). The engine saves summaries, so reopening a note is instant; Regenerate
  * forces a fresh one. Linked and similar notes open in place via onNavigate.
  */
-export function NoteDrawer({ target, onClose, onNavigate }: {
+export function NoteDrawer({ target, onClose, onNavigate, onShowOnMap }: {
   target: NoteTarget | null
   onClose: () => void
   onNavigate?: (next: NoteTarget) => void
+  onShowOnMap?: (noteId: string) => void
 }) {
   const q = useExpandNote(target)
   const regen = useRegenerateNote(target)
@@ -122,15 +123,22 @@ export function NoteDrawer({ target, onClose, onNavigate }: {
           )}
         </div>
 
-        {detail.data && (detail.data.links.length > 0 || detail.data.similar.length > 0) && (
+        {detail.data && (detail.data.links.length > 0 || detail.data.similar.length > 0 || onShowOnMap) && (
           <div style={{ padding: '14px clamp(18px,4vw,40px) 18px', borderTop: `1px solid ${color.border}`,
             background: color.paperAlt, display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ fontSize: 11, letterSpacing: '.18em', textTransform: 'uppercase', color: color.muted, fontWeight: 600 }}>
-              Connected notes</div>
+            {(detail.data.links.length > 0 || detail.data.similar.length > 0) && (
+              <div style={{ fontSize: 11, letterSpacing: '.18em', textTransform: 'uppercase', color: color.muted, fontWeight: 600 }}>
+                Connected notes</div>
+            )}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               {detail.data.links.map((n) => <NoteChip key={n.id} note={n} onOpen={onNavigate} />)}
               {detail.data.similar.map((n) => <NoteChip key={n.id} note={n} onOpen={onNavigate} similar />)}
             </div>
+            {onShowOnMap && noteId && (
+              <button type="button" onClick={() => { onClose(); onShowOnMap(noteId) }}
+                style={{ minHeight: 44, borderRadius: 6, border: 'none', background: color.dark, color: color.paper,
+                  fontFamily: font.body, fontSize: 15, cursor: 'pointer' }}>Show on the map</button>
+            )}
           </div>
         )}
       </aside>
