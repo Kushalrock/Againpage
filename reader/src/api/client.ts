@@ -2,6 +2,7 @@ import type { IssueResponse, NoteExpansion } from '../types/issue'
 import type { ArchiveResponse } from '../types/archive'
 import type { LibraryResponse, NoteDetail } from '../types/library'
 import type { GraphResponse } from '../types/graph'
+import type { ReviewIn, ReviewOut } from '../types/review'
 
 export interface ApiClient {
   getTodayIssue(): Promise<IssueResponse>
@@ -18,6 +19,8 @@ export interface ApiClient {
   listNotes(): Promise<LibraryResponse>
   getNote(id: string): Promise<NoteDetail>
   getGraph(): Promise<GraphResponse>
+  getReview(issueId: string): Promise<ReviewOut>
+  saveReview(issueId: string, review: ReviewIn): Promise<ReviewOut>
   setIssueFlags(id: string, patch: { active?: boolean; favorite?: boolean }): Promise<{ id: string; active: boolean; favorite: boolean }>
   getPromptDefaults(): Promise<{ writer: string; note_expand: string }>
 }

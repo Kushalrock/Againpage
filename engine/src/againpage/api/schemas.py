@@ -19,6 +19,7 @@ class ArchiveItem(BaseModel):
     reading_min: int
     active: bool
     favorite: bool
+    rating: int | None = None        # from the edition review, if any
 
 class IssueFlagsPatch(BaseModel):
     active: bool | None = None
@@ -159,3 +160,28 @@ class GraphResponse(BaseModel):
     nodes: list[GraphNode]
     links: list[GraphEdge]
     similar: list[GraphEdge]
+
+
+from typing import Literal
+from pydantic import Field
+
+class ConnectionVerdict(BaseModel):
+    a: str
+    b: str
+    verdict: Literal["good", "not_really", "knew_it"] | None = None
+
+class ReviewIn(BaseModel):
+    rating: int | None = Field(default=None, ge=1, le=5)
+    theme_verdict: Literal["spot_on", "partly", "off"] | None = None
+    theme_rename: str | None = Field(default=None, max_length=120)
+    # section key → 1 (more like this) | -1 (less like this)
+    sections: dict[Literal["lead", "connections", "summaries", "questions", "apply", "wildcard", "forgotten"],
+                   Literal[-1, 1]] = {}
+    connections: list[ConnectionVerdict] = []
+    note: str | None = Field(default=None, max_length=2000)
+
+class ReviewOut(ReviewIn):
+    issue_id: str
+    reviewed: bool
+    theme_label: str
+    updated_at: str | None = None

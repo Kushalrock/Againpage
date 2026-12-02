@@ -39,6 +39,21 @@ export function useLibrary() {
   const client = useClient()
   return useQuery({ queryKey: ['library'], queryFn: () => client.listNotes() })
 }
+export function useReview(issueId: string | undefined) {
+  const client = useClient()
+  return useQuery({ queryKey: ['review', issueId], queryFn: () => client.getReview(issueId!), enabled: !!issueId, retry: false })
+}
+export function useSaveReview(issueId: string) {
+  const client = useClient()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (review: import('../types/review').ReviewIn) => client.saveReview(issueId, review),
+    onSuccess: (data) => {
+      queryClient.setQueryData(['review', issueId], data)
+      queryClient.invalidateQueries({ queryKey: ['archive'] })
+    },
+  })
+}
 export function useGraph() {
   const client = useClient()
   return useQuery({ queryKey: ['graph'], queryFn: () => client.getGraph() })

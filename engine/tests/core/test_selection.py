@@ -91,3 +91,26 @@ def test_wildcard_from_farthest_theme_and_forgotten_excludes_chosen():
     chosen_ids = {sel.anchor.note_id} | {f.note_id for f in sel.fresh} \
         | {c.note.note_id for c in sel.connections}
     assert sel.forgotten.note_id not in chosen_ids  # regression: no double role for one note
+
+
+def test_blocked_pairs_are_never_suggested_as_connections():
+    a, b, c, d = uuid4(), uuid4(), uuid4(), uuid4()
+    notes = [_note(a, [1.0, 0, 0], "A"), _note(b, [0.98, 0.02, 0], "B"),
+             _note(c, [0.97, 0.03, 0], "C"), _note(d, [0.0, 1.0, 0], "D")]
+    theme = ThemeCtx(theme_id=uuid4(), label="T", centroid=[1.0, 0, 0], last_visited_at=None, member_ids=[a])
+    ctx = _ctx([theme], notes, {}, [], npi=1)
+    open_ = select(ctx, now=NOW, rng=random.Random(3))
+    assert b in {x.note.note_id for x in open_.connections}
+    ctx.blocked_pairs = {frozenset((a, b))}
+    blocked = select(ctx, now=NOW, rng=random.Random(3))
+    assert b not in {x.note.note_id for x in blocked.connections}
+
+
+def test_theme_feedback_weight_steers_theme_choice():
+    ids = [uuid4() for _ in range(6)]
+    notes = [_note(i, [1.0, float(k)], f"N{k}") for k, i in enumerate(ids)]
+    good = ThemeCtx(theme_id=uuid4(), label="Good", centroid=[1, 0], last_visited_at=None, member_ids=ids[:3])
+    off = ThemeCtx(theme_id=uuid4(), label="Off", centroid=[1, 1], last_visited_at=None, member_ids=ids[3:],
+                   feedback_weight=0.01)
+    picks = [select(_ctx([good, off], notes, {}, []), now=NOW, rng=random.Random(s)).theme_label for s in range(40)]
+    assert picks.count("Good") >= 36

@@ -4,6 +4,7 @@ import type { ArchiveResponse } from '../types/archive'
 import type { Settings, SettingsResponse, SettingsPatch } from '../types/settings'
 import type { LibraryNote, NoteDetail } from '../types/library'
 import type { GraphResponse } from '../types/graph'
+import type { ReviewIn, ReviewOut } from '../types/review'
 
 export const STATUS: import('../types/status').AppStatus = {
   indexed: true, theme_count: 12, note_count: 1284, issue_count: 47,
@@ -391,15 +392,19 @@ export const GRAPH: GraphResponse = {
   similar: [{ a: 'dichotomy', b: 'zettelkasten', score: 0.71 }],
 }
 
+const REVIEWS = new Map<string, ReviewOut>()
+const emptyReview = (issueId: string): ReviewOut => ({ issue_id: issueId, reviewed: false, theme_label: AMOR_FATI.theme_label,
+  updated_at: null, rating: null, theme_verdict: null, theme_rename: null, sections: {}, connections: [], note: null })
+
 export const fixtureClient: ApiClient = {
   getTodayIssue: async () => AMOR_FATI,
   getIssue: async () => AMOR_FATI,
   getArchive: async () => ARCHIVE,
   getSettings: async (): Promise<SettingsResponse> => ({ ...SETTINGS, vault_note_count: vaultNoteCount,
-    engine_version: '0.2.1', min_reader_version: '0.1.0', model_timeout_seconds: SETTINGS.model_timeout_seconds ?? 120 }),
+    engine_version: '0.2.2', min_reader_version: '0.1.0', model_timeout_seconds: SETTINGS.model_timeout_seconds ?? 120 }),
   saveSettings: async (patch: SettingsPatch): Promise<SettingsResponse> => {
     Object.assign(SETTINGS, patch)
-    return { ...SETTINGS, vault_note_count: vaultNoteCount, engine_version: '0.2.1', min_reader_version: '0.1.0', model_timeout_seconds: SETTINGS.model_timeout_seconds ?? 120 }
+    return { ...SETTINGS, vault_note_count: vaultNoteCount, engine_version: '0.2.2', min_reader_version: '0.1.0', model_timeout_seconds: SETTINGS.model_timeout_seconds ?? 120 }
   },
   getStatus: async () => STATUS,
   reindex: async () => ({ job_id: 'fixture-ingest' }),
@@ -410,6 +415,12 @@ export const fixtureClient: ApiClient = {
   listNotes: async () => ({ notes: LIBRARY, total: LIBRARY.length }),
   getNote: async (id: string) => NOTE_DETAIL(id),
   getGraph: async () => GRAPH,
+  getReview: async (issueId: string) => REVIEWS.get(issueId) ?? emptyReview(issueId),
+  saveReview: async (issueId: string, review: ReviewIn) => {
+    const out: ReviewOut = { ...emptyReview(issueId), ...review, reviewed: true, updated_at: '2026-12-02T10:00:00Z' }
+    REVIEWS.set(issueId, out)
+    return out
+  },
   setIssueFlags: async (id, patch) => ({ id, active: patch.active ?? true, favorite: patch.favorite ?? false }),
   getPromptDefaults: async () => ({ writer: 'DEFAULT WRITER VOICE', note_expand: 'DEFAULT NOTE-EXPAND VOICE' }),
 }

@@ -32,9 +32,10 @@ async def run_generate(user_id: UUID, *, repo: Repository, provider: Provider,
     now_dt = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
     selection = select(ctx, now=now_dt, rng=rng)
     issue_no = await repo.next_issue_no(user_id)
+    reader_feedback = await repo.reader_feedback(user_id) if hasattr(repo, "reader_feedback") else None
     payload = build_payload(selection, reading_min=settings.reading_min,
         profile=settings.profile_text or "", read_note_text=read_note_text,
-        date=now.isoformat(), issue_no=issue_no)
+        date=now.isoformat(), issue_no=issue_no, reader_feedback=reader_feedback)
     if await _stop():
         return None
     issue = await compose_issue(payload, provider,

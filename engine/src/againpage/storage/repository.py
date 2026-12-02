@@ -11,6 +11,8 @@ from againpage.core.models import (SettingsRow, IssueRow, NewIssue,
 
 log = logging.getLogger(__name__)
 
+THEME_FEEDBACK_WEIGHT = {"off": 0.3, "partly": 0.7, "spot_on": 1.15}
+
 _SETTINGS_COLS = ("user_id","vault_paths","excluded_paths","profile_text","cadence_days",
     "delivery_time","reading_min","notes_per_issue","provider","ollama_endpoint",
     "embed_model","summary_model","writer_model","timezone",
@@ -465,12 +467,19 @@ class Repository:
                     """DELETE FROM note_themes WHERE theme_id IN
                        (SELECT id FROM themes WHERE user_id=%s)""", (user_id,))
                 await conn.execute("DELETE FROM themes WHERE user_id=%s", (user_id,))
+                # A name the reader gave a theme in a review sticks while its notes are unchanged.
+                conn.row_factory = dict_row
+                cur = await conn.execute(
+                    "SELECT membership_hash, label_override FROM theme_feedback "
+                    "WHERE user_id=%s AND label_override IS NOT NULL", (user_id,))
+                overrides = {r["membership_hash"]: r["label_override"] for r in await cur.fetchall()}
                 for ci in clusters:
                     conn.row_factory = dict_row
                     cur = await conn.execute(
                         """INSERT INTO themes(user_id,label,centroid,membership_hash,last_visited_at)
                            VALUES (%s,%s,%s,%s,%s) RETURNING id""",
-                        (user_id, ci.label, ci.centroid, ci.membership_hash, ci.last_visited_at))
+                        (user_id, overrides.get(ci.membership_hash, ci.label), ci.centroid,
+                         ci.membership_hash, ci.last_visited_at))
                     theme_id = (await cur.fetchone())["id"]
                     for note_id in ci.member_ids:
                         await conn.execute(
@@ -653,6 +662,112 @@ class Repository:
                    WHERE src_note_id IN (SELECT id FROM notes WHERE user_id=%s)""", (user_id,))
             links = [LinkCtx(src=r["src_note_id"], dst=r["dst_note_id"],
                 created_at=r["created_at"], last_seen_at=r["last_seen_at"]) for r in await cur.fetchall()]
+            cur = await conn.execute(
+                "SELECT membership_hash, verdict FROM theme_feedback WHERE user_id=%s AND verdict IS NOT NULL",
+                (user_id,))
+            verdicts = {r["membership_hash"]: r["verdict"] for r in await cur.fetchall()}
+            cur = await conn.execute(
+                "SELECT note_a, note_b FROM pair_feedback WHERE user_id=%s AND verdict IN ('not_really','knew_it')",
+                (user_id,))
+            blocked = {frozenset((r["note_a"], r["note_b"])) for r in await cur.fetchall()}
+        hashes = {t.id: t.membership_hash for t in theme_rows}
+        for t in themes:
+            t.feedback_weight = THEME_FEEDBACK_WEIGHT.get(verdicts.get(hashes.get(t.theme_id)), 1.0)
         settings = await self.get_settings(user_id)
         return SelectionContext(themes=themes, notes_by_id=notes, surfaced=surfaced,
-            links=links, notes_per_issue=settings.notes_per_issue if settings else 3)
+            links=links, notes_per_issue=settings.notes_per_issue if settings else 3,
+            blocked_pairs=blocked)
+
+    # ---- Edition reviews ------------------------------------------------------------
+
+    async def get_review(self, issue_id) -> dict | None:
+        async with self.pool.connection() as conn:
+            conn.row_factory = dict_row
+            cur = await conn.execute("SELECT * FROM issue_reviews WHERE issue_id=%s", (issue_id,))
+            return await cur.fetchone()
+
+    async def save_review(self, user_id, issue, review: dict) -> dict:
+        """Save the review and the feedback it leaves behind: pair verdicts (by
+        note id), and the theme verdict/rename (by the theme's membership)."""
+        from psycopg.types.json import Jsonb
+        pairs: list[tuple] = []                       # resolve titles BEFORE taking a connection
+        for c in review.get("connections") or []:
+            if not c.get("verdict"):
+                continue
+            ids = []
+            for title in (c.get("a"), c.get("b")):
+                n = await self.note_by_title(user_id, title or "")
+                if n:
+                    ids.append(n.id)
+            if len(ids) == 2 and ids[0] != ids[1]:
+                a, b = sorted(ids)
+                pairs.append((a, b, c["verdict"]))
+        async with self.pool.connection() as conn:
+            conn.row_factory = dict_row
+            async with conn.transaction():
+                cur = await conn.execute(
+                    """INSERT INTO issue_reviews(issue_id, user_id, rating, theme_verdict, theme_rename,
+                                                 sections, connections, note, updated_at)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s, now())
+                       ON CONFLICT (issue_id) DO UPDATE SET rating=EXCLUDED.rating,
+                         theme_verdict=EXCLUDED.theme_verdict, theme_rename=EXCLUDED.theme_rename,
+                         sections=EXCLUDED.sections, connections=EXCLUDED.connections,
+                         note=EXCLUDED.note, updated_at=now()
+                       RETURNING *""",
+                    (issue.id, user_id, review.get("rating"), review.get("theme_verdict"),
+                     review.get("theme_rename"), Jsonb(review.get("sections") or {}),
+                     Jsonb(review.get("connections") or []), review.get("note")))
+                saved = await cur.fetchone()
+                for a, b, verdict in pairs:
+                    await conn.execute(
+                        """INSERT INTO pair_feedback(user_id, note_a, note_b, verdict, updated_at)
+                           VALUES (%s,%s,%s,%s, now())
+                           ON CONFLICT (user_id, note_a, note_b) DO UPDATE SET verdict=EXCLUDED.verdict,
+                             updated_at=now()""", (user_id, a, b, verdict))
+                if issue.theme_id and (review.get("theme_verdict") or review.get("theme_rename")):
+                    cur = await conn.execute("SELECT membership_hash FROM themes WHERE id=%s", (issue.theme_id,))
+                    row = await cur.fetchone()
+                    if row and row["membership_hash"]:
+                        rename = (review.get("theme_rename") or "").strip() or None
+                        await conn.execute(
+                            """INSERT INTO theme_feedback(user_id, membership_hash, verdict, label_override, updated_at)
+                               VALUES (%s,%s,%s,%s, now())
+                               ON CONFLICT (user_id, membership_hash) DO UPDATE SET verdict=EXCLUDED.verdict,
+                                 label_override=COALESCE(EXCLUDED.label_override, theme_feedback.label_override),
+                                 updated_at=now()""",
+                            (user_id, row["membership_hash"], review.get("theme_verdict"), rename))
+                        if rename:
+                            await conn.execute("UPDATE themes SET label=%s WHERE id=%s", (rename, issue.theme_id))
+            return saved
+
+    async def review_ratings(self, user_id) -> dict:
+        async with self.pool.connection() as conn:
+            conn.row_factory = dict_row
+            cur = await conn.execute(
+                "SELECT issue_id, rating FROM issue_reviews WHERE user_id=%s", (user_id,))
+            return {r["issue_id"]: r["rating"] for r in await cur.fetchall()}
+
+    async def reader_feedback(self, user_id, *, last: int = 10) -> dict | None:
+        """What the writer is told: sections the reader wants more/less of (net
+        thumbs over the last ``last`` reviews), their recent notes to the editor,
+        and the average rating. None until there is at least one review."""
+        async with self.pool.connection() as conn:
+            conn.row_factory = dict_row
+            cur = await conn.execute(
+                """SELECT rating, sections, note FROM issue_reviews WHERE user_id=%s
+                   ORDER BY updated_at DESC LIMIT %s""", (user_id, last))
+            rows = await cur.fetchall()
+        if not rows:
+            return None
+        net: dict[str, int] = {}
+        for r in rows:
+            for k, v in (r["sections"] or {}).items():
+                net[k] = net.get(k, 0) + (1 if v > 0 else -1 if v < 0 else 0)
+        ratings = [r["rating"] for r in rows if r["rating"]]
+        notes = [r["note"].strip()[:300] for r in rows if (r["note"] or "").strip()][:3]
+        fb = {"more_of": sorted(k for k, v in net.items() if v > 0),
+              "less_of": sorted(k for k, v in net.items() if v < 0),
+              "editor_notes": notes}
+        if ratings:
+            fb["avg_rating"] = round(sum(ratings) / len(ratings), 1)
+        return fb if (fb["more_of"] or fb["less_of"] or fb["editor_notes"] or ratings) else None

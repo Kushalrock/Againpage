@@ -123,7 +123,7 @@ export function Archive({ onOpen, onNavigate }: { onOpen: (id: string) => void; 
                 </div>
                 {compact ? (
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                    <div style={{ fontSize: 13, color: color.faint }}>{it.date} · {it.reading_min} min</div>
+                    <div style={{ fontSize: 13, color: color.faint }}>{it.date} · {it.reading_min} min{it.rating ? <span style={{ color: color.goldDim }}> · {'★'.repeat(it.rating)}</span> : null}</div>
                     <div style={{ display: 'flex', gap: 2, margin: '-6px -8px -6px 0' }}>
                       {favBtn(it)}
                       {activeBtn(it)}
@@ -133,6 +133,7 @@ export function Archive({ onOpen, onNavigate }: { onOpen: (id: string) => void; 
                 <div style={{ flex: '0 0 auto', textAlign: 'right' }}>
                   <div style={{ fontSize: 13, color: color.faint }}>{it.date}</div>
                   <div style={{ fontSize: 13, color: color.faint, marginTop: 4 }}>{it.reading_min} min</div>
+                  {it.rating ? <div aria-label={`rated ${it.rating} of 5`} style={{ fontSize: 13, color: color.goldDim, marginTop: 4 }}>{'★'.repeat(it.rating)}</div> : null}
                   <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginTop: 8 }}>
                     {favBtn(it)}
                     {activeBtn(it)}

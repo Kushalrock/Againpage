@@ -84,6 +84,8 @@ export function httpClient(baseUrl?: string): ApiClient {
     listNotes: () => get('/notes'),
     getNote: (id: string) => get(`/notes/${encodeURIComponent(id)}`),
     getGraph: () => get('/graph'),
+    getReview: (issueId: string) => get(`/issues/${encodeURIComponent(issueId)}/review`),
+    saveReview: (issueId: string, review) => put(`/issues/${encodeURIComponent(issueId)}/review`, review),
     setIssueFlags: (id, body) => patch(`/issues/${id}`, body),
     getPromptDefaults: () => get('/prompts/defaults'),
   }

@@ -57,6 +57,7 @@ WRITER_CONTRACT = """Hard rules:
 - Use ONLY the payload. Invent nothing.
 - Use the reader's profile to sharpen the takeaways/lead ONLY where the connection is genuine; ignore it where forced.
 - Questions provoke thinking, not test recall.
+- "reader_feedback" (if present) is the reader's own verdict on past editions: give the sections in "more_of" room and care; keep the sections in "less_of" short (still produce every section in "include"); honor "editor_notes" where they don't break these rules. Never mention the feedback itself.
 - Write ~{target_word_count} words. Produce ONLY the sections in "include". Output strict JSON per schema. No prose outside JSON.
 Schema:
 { "title": "...", "dek": "...", "standfirst": "...", "sources": ["..."],

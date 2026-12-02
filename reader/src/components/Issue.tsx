@@ -15,12 +15,22 @@ import { Apply } from './sections/Apply'
 import { Wildcard } from './sections/Wildcard'
 import { Forgotten } from './sections/Forgotten'
 import { Colophon } from './sections/Colophon'
+import { Review } from './sections/Review'
+import type { SectionKey } from '../types/review'
 
 export function Issue({ issue, minutes }: { issue: IssueResponse; minutes: number }) {
   const c = cfg(minutes)
   const { content } = issue
   const [openNote, setOpenNote] = useState<NoteTarget | null>(null)
   const openByTitle = (title: string) => setOpenNote({ title })
+  // Only the sections this edition actually showed at this reading length.
+  const shownSections: SectionKey[] = (['lead',
+    content.connections.length ? 'connections' : null,
+    c.summaries && content.standalone_summaries.length ? 'summaries' : null,
+    content.questions.length ? 'questions' : null,
+    c.apply && content.apply.length ? 'apply' : null,
+    c.wildcard && content.wildcard ? 'wildcard' : null,
+    c.forgotten && content.forgotten ? 'forgotten' : null] as (SectionKey | null)[]).filter((s): s is SectionKey => !!s)
   const compact = useCompact()
   const dateLabel = new Date(issue.issue_date + 'T00:00:00').toLocaleDateString('en-GB',
     { weekday: 'long', day: 'numeric', month: 'long' })
@@ -38,6 +48,8 @@ export function Issue({ issue, minutes }: { issue: IssueResponse; minutes: numbe
         {c.wildcard && content.wildcard && <Wildcard wildcard={content.wildcard} />}
         {c.forgotten && content.forgotten && <Forgotten forgotten={content.forgotten} />}
         <Colophon issueNo={issue.issue_no} />
+        <Review issueId={issue.id} themeLabel={issue.theme_label}
+          connections={content.connections.slice(0, c.connections)} sections={shownSections} />
       </div>
       <NoteDrawer target={openNote} onClose={() => setOpenNote(null)} onNavigate={setOpenNote} />
     </article>

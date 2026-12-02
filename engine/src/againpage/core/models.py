@@ -127,6 +127,8 @@ class Payload(BaseModel):
     wildcard: dict | None = None
     forgotten: dict | None = None
     profile: str | None = None
+    # Aggregated edition reviews: {"more_of": [...], "less_of": [...], "editor_notes": [...], "avg_rating": 4.2}
+    reader_feedback: dict | None = None
 
 @dataclass
 class NewNote:
@@ -228,6 +230,7 @@ class ThemeCtx:
     centroid: list[float]
     last_visited_at: object | None      # datetime | None
     member_ids: list[UUID]
+    feedback_weight: float = 1.0        # from edition reviews: off 0.3 · partly 0.7 · spot on 1.15
 
 @dataclass
 class LinkCtx:
@@ -243,3 +246,5 @@ class SelectionContext:
     surfaced: dict[UUID, object]         # note_id -> last surfaced date (or None)
     links: list[LinkCtx]
     notes_per_issue: int
+    # Note pairs the reader said don't belong together (or already knew): never suggest again.
+    blocked_pairs: set = field(default_factory=set)

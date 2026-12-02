@@ -9,7 +9,7 @@ from againpage.version import ENGINE_VERSION, MIN_READER_VERSION
 from againpage.api.schemas import (IssueResponse, ArchiveItem, ArchiveGroup, ArchiveResponse,
     SettingsResponse, ProviderTestRequest, ProviderTestResult, VaultStatus, NoteExpansion,
     IssueFlagsPatch, IssueFlags, LibraryNote, LibraryResponse, NoteDetail, NoteRef, ThemeRef,
-    GraphResponse, GraphTheme, GraphNode, GraphEdge)
+    GraphResponse, GraphTheme, GraphNode, GraphEdge, ReviewIn, ReviewOut)
 from againpage.queue.queue import Queue
 from againpage.providers.factory import make_provider, effective_model_timeout, clamp_model_timeout
 import asyncio
@@ -93,6 +93,33 @@ def make_router(repo: Repository, queue: Queue | None = None) -> APIRouter:
             raise HTTPException(404, "no issue yet")
         return _to_response(row)
 
+    def _review_out(row, saved: dict | None) -> ReviewOut:
+        base = dict(issue_id=str(row.id), theme_label=row.theme_label or "", reviewed=saved is not None)
+        if not saved:
+            return ReviewOut(**base)
+        return ReviewOut(**base, rating=saved["rating"], theme_verdict=saved["theme_verdict"],
+            theme_rename=saved["theme_rename"], sections=saved["sections"] or {},
+            connections=saved["connections"] or [], note=saved["note"],
+            updated_at=saved["updated_at"].isoformat())
+
+    @r.get("/issues/{issue_id}/review", response_model=ReviewOut)
+    async def get_review(issue_id: UUID):
+        row = await repo.get_issue(issue_id)
+        if not row:
+            raise HTTPException(404, "not found")
+        return _review_out(row, await repo.get_review(issue_id))
+
+    @r.put("/issues/{issue_id}/review", response_model=ReviewOut)
+    async def put_review(issue_id: UUID, body: ReviewIn):
+        """Save the reader's review of an edition. Its theme verdict/rename,
+        connection verdicts and section thumbs steer future editions."""
+        uid = await repo.ensure_local_user()
+        row = await repo.get_issue(issue_id)
+        if not row:
+            raise HTTPException(404, "not found")
+        saved = await repo.save_review(uid, row, body.model_dump())
+        return _review_out(row, saved)
+
     @r.get("/issues/{issue_id}")
     async def get_one(issue_id: UUID):
         row = await repo.get_issue(issue_id)
@@ -111,6 +138,7 @@ def make_router(repo: Repository, queue: Queue | None = None) -> APIRouter:
     async def archive():
         uid = await repo.ensure_local_user()
         rows = await repo.list_issues(uid)
+        ratings = await repo.review_ratings(uid)
         today_d = rows[0].issue_date if rows else date.today()
         groups: dict[str, list[ArchiveItem]] = {}
         for row in rows:
@@ -118,7 +146,7 @@ def make_router(repo: Repository, queue: Queue | None = None) -> APIRouter:
             item = ArchiveItem(
                 id=str(row.id), issue_no=row.issue_no or 0, date=row.issue_date.isoformat(),
                 title=c.title, dek=c.standfirst, tags=[], reading_min=row.reading_min,
-                active=row.active, favorite=row.favorite)
+                active=row.active, favorite=row.favorite, rating=ratings.get(row.id))
             groups.setdefault(_group_label(row.issue_date, today_d), []).append(item)
         return ArchiveResponse(
             groups=[ArchiveGroup(label=k, items=v) for k, v in groups.items()],

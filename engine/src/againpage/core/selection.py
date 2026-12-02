@@ -22,8 +22,9 @@ def select(ctx: SelectionContext, *, now: datetime, rng: random.Random) -> Selec
     eligible = [t for t in ctx.themes if len(t.member_ids) >= ctx.notes_per_issue]
     if not eligible:
         eligible = [t for t in ctx.themes if len(t.member_ids) >= 2] or ctx.themes
-    scores = [W_THEME_RECENCY * recency_decay(t.last_visited_at, now)
-              + W_THEME_UNSURFACED * unsurfaced_fraction(t.member_ids, ctx.surfaced)
+    scores = [(W_THEME_RECENCY * recency_decay(t.last_visited_at, now)
+               + W_THEME_UNSURFACED * unsurfaced_fraction(t.member_ids, ctx.surfaced))
+              * getattr(t, "feedback_weight", 1.0)          # reader's verdicts on this theme
               for t in eligible]
     theme = weighted_sample(eligible, [s + 1e-6 for s in scores], rng)
     members = [ctx.notes_by_id[i] for i in theme.member_ids if i in ctx.notes_by_id]
@@ -50,6 +51,8 @@ def select(ctx: SelectionContext, *, now: datetime, rng: random.Random) -> Selec
     for base in [anchor, *fresh]:
         for cand in ctx.notes_by_id.values():
             if cand.id in chosen_ids or cand.id == base.id:
+                continue
+            if frozenset((base.id, cand.id)) in ctx.blocked_pairs:   # reviewed: not a real link
                 continue
             sim = cosine(base.embedding, cand.embedding)
             link = link_index.get((base.id, cand.id))
