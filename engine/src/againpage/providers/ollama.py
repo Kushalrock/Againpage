@@ -10,17 +10,18 @@ class OllamaProvider(Provider):
     def __init__(self, endpoint: str = "http://localhost:11434", *,
                  api_key: str | None = None, http: httpx.AsyncClient | None = None,
                  writer_prompt: str | None = None, note_expand_prompt: str | None = None,
-                 note_expand_words: int = 500):
+                 note_expand_words: int = 500, timeout: float | None = None):
         self.endpoint = endpoint.rstrip("/")
         self.api_key = api_key or os.environ.get("OLLAMA_API_KEY", "")
         self._http = http
         self.writer_prompt = writer_prompt
         self.note_expand_prompt = note_expand_prompt
         self.note_expand_words = note_expand_words
+        self.timeout = float(timeout or 300)
 
     def _client(self) -> httpx.AsyncClient:
         headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
-        return self._http or httpx.AsyncClient(headers=headers, timeout=300)
+        return self._http or httpx.AsyncClient(headers=headers, timeout=self.timeout)
 
     async def _chat(self, model: str, system: str, user: str) -> str:
         client = self._client()

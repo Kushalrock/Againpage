@@ -15,7 +15,7 @@ _SETTINGS_COLS = ("user_id","vault_paths","excluded_paths","profile_text","caden
     "delivery_time","reading_min","notes_per_issue","provider","ollama_endpoint",
     "embed_model","summary_model","writer_model","timezone",
     "writer_prompt","note_expand_prompt","note_expand_words","sync_interval_minutes",
-    "openrouter_key","ollama_key")
+    "openrouter_key","ollama_key","model_timeout_seconds")
 
 # Advisory-lock key serialising the embedding-dimension DDL across processes.
 _EMBED_DIM_LOCK = 0x41474E50  # "AGNP"
@@ -266,6 +266,76 @@ class Repository:
                     "ORDER BY updated_at DESC LIMIT 1", (user_id, title))
                 row = await cur.fetchone()
             return _note_row(row) if row else None
+
+    async def note_by_id(self, user_id, note_id):
+        async with self.pool.connection() as conn:
+            conn.row_factory = dict_row
+            cur = await conn.execute(
+                "SELECT * FROM notes WHERE user_id=%s AND id=%s AND active", (user_id, note_id))
+            row = await cur.fetchone()
+            return _note_row(row) if row else None
+
+    async def library(self, user_id) -> list[dict]:
+        """Every active note in the vault (substantive or not) with what the
+        Library shows: themes, link count, last edition it appeared in, and
+        whether a long summary is saved. One query; ordered by title."""
+        async with self.pool.connection() as conn:
+            conn.row_factory = dict_row
+            cur = await conn.execute(
+                """SELECT n.id, n.title, n.vault_path, n.summary, n.tags, n.substantive, n.updated_at,
+                          (SELECT count(*) FROM wikilinks w
+                             WHERE w.src_note_id = n.id OR w.dst_note_id = n.id) AS link_count,
+                          lf.issue_no AS featured_issue_no, lf.issue_date AS featured_date,
+                          EXISTS (SELECT 1 FROM note_expansions e WHERE e.note_id = n.id) AS has_summary,
+                          COALESCE(json_agg(json_build_object('id', t.id, 'label', t.label)
+                                   ORDER BY nt.weight DESC) FILTER (WHERE t.id IS NOT NULL), '[]') AS themes
+                   FROM notes n
+                   LEFT JOIN note_themes nt ON nt.note_id = n.id
+                   LEFT JOIN themes t ON t.id = nt.theme_id
+                   LEFT JOIN LATERAL (
+                     SELECT i.issue_no, i.issue_date FROM issue_notes ino
+                     JOIN issues i ON i.id = ino.issue_id
+                     WHERE ino.note_id = n.id ORDER BY i.issue_date DESC, i.issue_no DESC LIMIT 1
+                   ) lf ON TRUE
+                   WHERE n.user_id = %s AND n.active
+                   GROUP BY n.id, lf.issue_no, lf.issue_date
+                   ORDER BY lower(n.title)""", (user_id,))
+            rows = await cur.fetchall()
+            for r in rows:
+                if isinstance(r["themes"], str):
+                    r["themes"] = json.loads(r["themes"])
+            return rows
+
+    async def note_links(self, note_id) -> list[dict]:
+        """Notes this one links to or is linked from (deduplicated, active only)."""
+        async with self.pool.connection() as conn:
+            conn.row_factory = dict_row
+            cur = await conn.execute(
+                """SELECT DISTINCT n.id, n.title FROM wikilinks w
+                   JOIN notes n ON n.id = CASE WHEN w.src_note_id = %s THEN w.dst_note_id
+                                               ELSE w.src_note_id END
+                   WHERE (w.src_note_id = %s OR w.dst_note_id = %s) AND n.active AND n.id <> %s
+                   ORDER BY n.title""", (note_id, note_id, note_id, note_id))
+            return await cur.fetchall()
+
+    async def get_expansion(self, note_id) -> dict | None:
+        async with self.pool.connection() as conn:
+            conn.row_factory = dict_row
+            cur = await conn.execute("SELECT * FROM note_expansions WHERE note_id=%s", (note_id,))
+            return await cur.fetchone()
+
+    async def save_expansion(self, note_id, *, content_hash: str, model: str, words: int,
+                             prompt_hash: str, text: str) -> dict:
+        async with self.pool.connection() as conn:
+            conn.row_factory = dict_row
+            cur = await conn.execute(
+                """INSERT INTO note_expansions(note_id, content_hash, model, words, prompt_hash, text)
+                   VALUES (%s,%s,%s,%s,%s,%s)
+                   ON CONFLICT (note_id) DO UPDATE SET content_hash=EXCLUDED.content_hash,
+                     model=EXCLUDED.model, words=EXCLUDED.words, prompt_hash=EXCLUDED.prompt_hash,
+                     text=EXCLUDED.text, created_at=now()
+                   RETURNING *""", (note_id, content_hash, model, words, prompt_hash, text))
+            return await cur.fetchone()
 
     async def active_notes(self, user_id):
         async with self.pool.connection() as conn:

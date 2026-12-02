@@ -60,6 +60,9 @@ class SettingsResponse(BaseModel):
     has_ollama_key: bool = False
     engine_version: str = ""
     min_reader_version: str = ""
+    # Effective seconds the engine waits for one model call (provider default
+    # when unset). Readers wait a little longer than this for AI requests.
+    model_timeout_seconds: int = 120
 
 class ProviderTestRequest(BaseModel):
     provider: str
@@ -82,6 +85,41 @@ class VaultStatus(BaseModel):
 class NoteExpansion(BaseModel):
     title: str
     text: str
+    id: str = ""
+    model: str = ""
+    words: int = 0
+    generated_at: str | None = None
+    cached: bool = False
+
+class ThemeRef(BaseModel):
+    id: str
+    label: str
+
+class NoteRef(BaseModel):
+    id: str
+    title: str
+
+class LibraryNote(BaseModel):
+    id: str
+    title: str
+    vault_path: str
+    summary: str
+    tags: list[str]
+    themes: list[ThemeRef]
+    link_count: int
+    updated_at: str | None
+    featured_issue_no: int | None
+    featured_date: str | None
+    has_summary: bool
+    substantive: bool
+
+class LibraryResponse(BaseModel):
+    notes: list[LibraryNote]
+    total: int
+
+class NoteDetail(LibraryNote):
+    links: list[NoteRef]
+    similar: list[NoteRef]
 
 class AppStatus(BaseModel):
     indexed: bool

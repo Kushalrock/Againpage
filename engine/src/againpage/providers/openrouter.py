@@ -20,17 +20,18 @@ class OpenRouterProvider(Provider):
     def __init__(self, api_key: str | None = None, *, base_url: str = "https://openrouter.ai/api/v1",
                  http: httpx.AsyncClient | None = None,
                  writer_prompt: str | None = None, note_expand_prompt: str | None = None,
-                 note_expand_words: int = 500):
+                 note_expand_words: int = 500, timeout: float | None = None):
         self.api_key = api_key or os.environ.get("OPENROUTER_API_KEY", "")
         self.base_url = base_url
         self._http = http
         self.writer_prompt = writer_prompt
         self.note_expand_prompt = note_expand_prompt
         self.note_expand_words = note_expand_words
+        self.timeout = float(timeout or 120)
 
     def _client(self) -> httpx.AsyncClient:
         return self._http or httpx.AsyncClient(
-            headers={"Authorization": f"Bearer {self.api_key}"}, timeout=120)
+            headers={"Authorization": f"Bearer {self.api_key}"}, timeout=self.timeout)
 
     async def _chat(self, model: str, system: str, user: str) -> str:
         client = self._client()

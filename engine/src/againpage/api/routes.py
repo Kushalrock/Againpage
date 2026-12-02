@@ -8,9 +8,11 @@ from againpage.core.models import IssueContent, IssueRow, SettingsRow
 from againpage.version import ENGINE_VERSION, MIN_READER_VERSION
 from againpage.api.schemas import (IssueResponse, ArchiveItem, ArchiveGroup, ArchiveResponse,
     SettingsResponse, ProviderTestRequest, ProviderTestResult, VaultStatus, NoteExpansion,
-    IssueFlagsPatch, IssueFlags)
+    IssueFlagsPatch, IssueFlags, LibraryNote, LibraryResponse, NoteDetail, NoteRef, ThemeRef)
 from againpage.queue.queue import Queue
-from againpage.providers.factory import make_provider
+from againpage.providers.factory import make_provider, effective_model_timeout, clamp_model_timeout
+import hashlib
+import httpx
 from againpage.vault.scan import scan_vaults
 
 def make_provider_for_test(req: ProviderTestRequest, *, openrouter_key=None, ollama_key=None):
@@ -34,7 +36,8 @@ def _settings_response(s, count: int) -> SettingsResponse:
         sync_interval_minutes=s.sync_interval_minutes,
         vault_note_count=count,
         has_openrouter_key=bool(s.openrouter_key), has_ollama_key=bool(s.ollama_key),
-        engine_version=ENGINE_VERSION, min_reader_version=MIN_READER_VERSION)
+        engine_version=ENGINE_VERSION, min_reader_version=MIN_READER_VERSION,
+        model_timeout_seconds=effective_model_timeout(s))
 
 def _count(s) -> int:
     if not s.vault_paths:
@@ -130,6 +133,11 @@ def make_router(repo: Repository, queue: Queue | None = None) -> APIRouter:
         if "sync_interval_minutes" in patch:
             from againpage.scheduler.sync import clamp_sync_interval
             patch = {**patch, "sync_interval_minutes": clamp_sync_interval(patch["sync_interval_minutes"])}
+        if "model_timeout_seconds" in patch:
+            try:
+                patch = {**patch, "model_timeout_seconds": clamp_model_timeout(patch["model_timeout_seconds"])}
+            except (TypeError, ValueError):
+                raise HTTPException(422, "model_timeout_seconds must be a number of seconds")
         s = await repo.upsert_settings(uid, patch)
         return _settings_response(s, _count(s))
 
@@ -154,22 +162,94 @@ def make_router(repo: Repository, queue: Queue | None = None) -> APIRouter:
         return VaultStatus(vault_paths=s.vault_paths, note_count=_count(s),
             scanned_at=datetime.now(timezone.utc).isoformat())
 
-    @r.get("/notes/expand")
-    async def expand_note(title: str):
-        """A rich ~500-word standalone summary of one note (by title), generated
-        on demand from its full text — for reading a single note in depth."""
-        uid = await repo.ensure_local_user()
-        note = await repo.note_by_title(uid, title)
-        if not note:
-            raise HTTPException(404, "note not found")
-        s = await repo.get_settings(uid)
-        provider = make_provider(s)
+    async def _expand(note, s, *, force: bool) -> NoteExpansion:
+        """The saved long summary when still valid, else a fresh one (saved)."""
+        model = s.summary_model or ""
+        words = s.note_expand_words
+        prompt_hash = hashlib.sha256((s.note_expand_prompt or "").encode()).hexdigest()[:16]
+        saved = await repo.get_expansion(note.id)
+        if (saved and not force and saved["content_hash"] == note.content_hash
+                and saved["model"] == model and saved["words"] == words
+                and saved["prompt_hash"] == prompt_hash):
+            return NoteExpansion(id=str(note.id), title=note.title, text=saved["text"], model=model,
+                words=words, generated_at=saved["created_at"].isoformat(), cached=True)
         try:
             body = Path(note.vault_path).read_text(encoding="utf-8", errors="replace")
         except OSError:
             body = note.summary or ""     # file moved/unavailable → expand from the stored summary
-        text = await provider.expand_note(note.title, body, model=(s.summary_model or ""))
-        return NoteExpansion(title=note.title, text=text)
+        try:
+            text = await make_provider(s).expand_note(note.title, body, model=model)
+        except httpx.TimeoutException:
+            raise HTTPException(504, f"The summary model took longer than {effective_model_timeout(s)} s "
+                                     "(raise the AI generation timeout in Settings, or pick a faster model)")
+        except httpx.HTTPStatusError as e:
+            raise HTTPException(502, str(e)[:300])
+        except httpx.HTTPError as e:
+            raise HTTPException(502, f"Couldn't reach the model provider: {e}"[:300])
+        row = await repo.save_expansion(note.id, content_hash=note.content_hash, model=model,
+            words=words, prompt_hash=prompt_hash, text=text)
+        return NoteExpansion(id=str(note.id), title=note.title, text=text, model=model, words=words,
+            generated_at=row["created_at"].isoformat(), cached=False)
+
+    async def _note_or_404(uid, note_id: str):
+        try:
+            nid = UUID(note_id)
+        except ValueError:
+            raise HTTPException(404, "note not found")
+        note = await repo.note_by_id(uid, nid)
+        if not note:
+            raise HTTPException(404, "note not found")
+        return note
+
+    def _library_note(r: dict) -> LibraryNote:
+        return LibraryNote(id=str(r["id"]), title=r["title"], vault_path=r["vault_path"],
+            summary=r["summary"] or "", tags=list(r["tags"] or []),
+            themes=[ThemeRef(id=str(t["id"]), label=t["label"]) for t in r["themes"]],
+            link_count=int(r["link_count"]),
+            updated_at=r["updated_at"].isoformat() if r["updated_at"] else None,
+            featured_issue_no=r["featured_issue_no"],
+            featured_date=r["featured_date"].isoformat() if r["featured_date"] else None,
+            has_summary=bool(r["has_summary"]), substantive=bool(r["substantive"]))
+
+    @r.get("/notes/expand")
+    async def expand_note(title: str, force: bool = False):
+        """Long standalone summary of one note referenced BY TITLE (editions
+        reference notes by title). Saved and reused; `force` regenerates."""
+        uid = await repo.ensure_local_user()
+        note = await repo.note_by_title(uid, title)
+        if not note:
+            raise HTTPException(404, "note not found")
+        return await _expand(note, await repo.get_settings(uid), force=force)
+
+    @r.get("/notes", response_model=LibraryResponse)
+    async def library():
+        """Every note in the vault folders, for the Library."""
+        uid = await repo.ensure_local_user()
+        notes = [_library_note(r) for r in await repo.library(uid)]
+        return LibraryResponse(notes=notes, total=len(notes))
+
+    @r.get("/notes/{note_id}", response_model=NoteDetail)
+    async def note_detail(note_id: str):
+        """One note: Library fields + its wikilinks + similar notes never linked."""
+        uid = await repo.ensure_local_user()
+        note = await _note_or_404(uid, note_id)
+        row = next((r for r in await repo.library(uid) if r["id"] == note.id), None)
+        if row is None:
+            raise HTTPException(404, "note not found")
+        links = await repo.note_links(note.id)
+        linked = {l["id"] for l in links}
+        similar: list[NoteRef] = []
+        if note.embedding:
+            near = await repo.nearest_notes(note.embedding, limit=8, exclude=[note.id, *linked])
+            similar = [NoteRef(id=str(n.note_id), title=n.title) for n in near[:3]]
+        return NoteDetail(**_library_note(row).model_dump(),
+            links=[NoteRef(id=str(l["id"]), title=l["title"]) for l in links], similar=similar)
+
+    @r.get("/notes/{note_id}/expand", response_model=NoteExpansion)
+    async def expand_note_by_id(note_id: str, force: bool = False):
+        uid = await repo.ensure_local_user()
+        note = await _note_or_404(uid, note_id)
+        return await _expand(note, await repo.get_settings(uid), force=force)
 
     from againpage.api.schemas import AppStatus
     from againpage.scheduler.scheduler import Scheduler

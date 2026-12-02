@@ -32,5 +32,6 @@ def test_expand_route_returns_long_summary_and_404s_unknown():
         client = TestClient(create_app(repo)); client.portal = portal
         r = client.get("/notes/expand", params={"title": "Amor Fati"})
         assert r.status_code == 200
-        assert r.json() == {"title": "Amor Fati", "text": "A detailed take."}
+        j = r.json()
+        assert (j["title"], j["text"], j["cached"]) == ("Amor Fati", "A detailed take.", False)
         assert client.get("/notes/expand", params={"title": "Nope"}).status_code == 404

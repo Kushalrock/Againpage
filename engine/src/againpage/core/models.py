@@ -67,6 +67,8 @@ class SettingsRow:
     note_expand_prompt: str | None = None
     note_expand_words: int = 500
     sync_interval_minutes: int = 60
+    # Seconds to wait for one model call; None = provider default (120 OpenRouter, 300 Ollama).
+    model_timeout_seconds: int | None = None
 
 @dataclass
 class IssueRow:

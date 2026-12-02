@@ -42,10 +42,29 @@ def make_provider(settings: SettingsRow) -> Provider:
     or_key = settings.openrouter_key or None
     ol_key = settings.ollama_key or None
     prompt_kw = dict(writer_prompt=settings.writer_prompt, note_expand_prompt=settings.note_expand_prompt,
-                      note_expand_words=settings.note_expand_words)
+                      note_expand_words=settings.note_expand_words,
+                      timeout=getattr(settings, "model_timeout_seconds", None))
     if settings.provider == "ollama":
         return OllamaProvider(settings.ollama_endpoint, api_key=ol_key, **prompt_kw)
     if settings.provider == "custom":
         return RoutingProvider(OpenRouterProvider(or_key, **prompt_kw),
                                OllamaProvider(settings.ollama_endpoint, api_key=ol_key, **prompt_kw))
     return OpenRouterProvider(or_key, **prompt_kw)
+
+
+MODEL_TIMEOUT_MIN, MODEL_TIMEOUT_MAX = 30, 1800
+
+
+def effective_model_timeout(settings: SettingsRow) -> int:
+    """Seconds the engine waits for one model call under these settings."""
+    v = getattr(settings, "model_timeout_seconds", None)
+    if v:
+        return int(v)
+    return 300 if settings.provider == "ollama" else 120
+
+
+def clamp_model_timeout(v) -> int | None:
+    """None/0/'' → provider default; else clamped to [30, 1800] seconds."""
+    if v in (None, "", 0, "0"):
+        return None
+    return max(MODEL_TIMEOUT_MIN, min(MODEL_TIMEOUT_MAX, int(v)))
