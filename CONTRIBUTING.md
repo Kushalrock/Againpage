@@ -83,6 +83,7 @@ againpage/
 │       └── platform/       # desktop / phone seams (folder picker, key store, device host)
 │
 ├── desktop/src-tauri/      # Tauri v2 shell; engine_host.rs runs the engine on the main device
+│   └── gen/android/…/      # MainActivity.kt + AgainpageBridge.kt (notes access, battery) for phone-as-main-device
 ├── docker-compose.yaml     # the engine as a headless server
 ├── scripts/clear-jobs.sh   # cancel stuck jobs through the API
 └── LICENSE
@@ -172,7 +173,7 @@ network. Before opening a PR, run all of the above.
 
 ## 7. Submitting a change
 
-1. Branch off `main` (do not commit directly to `main`/`master`).
+1. Branch off `master` (do not commit directly to `master`).
 2. Make the change with tests; keep commits focused.
 3. Run the full gate from section 5.
 4. Open a PR describing **what** changed and **why**, and how you verified it.
@@ -188,6 +189,7 @@ network. Before opening a PR, run all of the above.
 - **Jobs and schedule:** `engine/src/runner.rs`
 - **Reader entry:** `reader/src/App.tsx`, `reader/src/pages/Reader.tsx`, `reader/src/api/`
 - **Main-device mode:** `desktop/src-tauri/src/engine_host.rs`, `reader/src/platform/device.ts`
+- **Phone as main device:** `reader/src/platform/android.ts`, `desktop/src-tauri/gen/android/app/src/main/java/com/agrkushal/againpage/AgainpageBridge.kt`
 
 Questions or unsure where something belongs? Open a draft PR or an issue and
 ask — a short conversation up front beats a large redirect later.
