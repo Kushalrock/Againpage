@@ -2,8 +2,8 @@ name: Release
 
 # Build the desktop app for macOS, Windows, and Linux on every version tag and
 # attach the installers to a draft GitHub release. The desktop app has the
-# engine built in (used when a device is set up as the main device); the
-# Android build is a reader only.
+# engine built in (used when a device is set up as the main device), and so
+# does the Android build (a phone can run on its own or read from another device).
 
 on:
   push:
@@ -75,11 +75,14 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: "Againpage ${{ github.ref_name }}"
           releaseBody: |
-            Againpage desktop app (alpha).
+            Againpage desktop and Android apps (alpha). What's new: [CHANGELOG.md](https://github.com/Kushalrock/Againpage/blob/master/CHANGELOG.md).
 
             On first launch choose **This is my main device** if your notes are on
-            this computer, or **Read from another device** to read from your main
+            this device, or **Read from another device** to read from your main
             device or a server (`docker compose up --build -d`, see the README).
+
+            **Coming from 0.2.x?** 0.3.0 doesn't work with 0.2.x apps or servers.
+            Update everything together; see [Upgrading from 0.2.x](https://github.com/Kushalrock/Againpage/blob/master/CHANGELOG.md#upgrading-from-02x).
           releaseDraft: true
           prerelease: true
 

@@ -53,6 +53,11 @@ note over the network.
   month's spend passes your budget, or when an OpenRouter key runs low.
 - **Bring your own models** — local via **Ollama**, or hosted via **OpenRouter**,
   configured in the app.
+- **One app, every device** — the computer with your notes is the main device
+  and does the work; your other computers and phone read from it. An Android
+  phone can also run on its own, or a small server can be the main device.
+- **Editions that learn** — review an edition and future ones lean on the themes,
+  links and sections you liked.
 
 ## Setting up
 

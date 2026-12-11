@@ -87,7 +87,7 @@ export function TimeoutsPanel({ modelTimeout }: { modelTimeout: number }) {
           <button type="button" onClick={() => save.mutate({ model_timeout_seconds: null })}
             style={{ background: 'none', border: 'none', padding: 0, minHeight: 32, color: color.accent, fontStyle: 'italic',
               fontFamily: font.body, fontSize: 13, cursor: 'pointer' }}>Use provider default</button>
-          {save.isError && <span style={{ color: color.accent }}>Couldn't save — is the engine updated to 0.2?</span>}
+          {save.isError && <span style={{ color: color.accent }}>Couldn't save. Check the connection and try again.</span>}
         </div>
       </div>
     </div>
