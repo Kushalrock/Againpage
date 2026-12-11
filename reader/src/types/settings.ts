@@ -6,6 +6,10 @@ export interface Settings {
   embed_model: string; summary_model: string; writer_model: string;
   writer_prompt: string; note_expand_prompt: string; note_expand_words: number;
   sync_interval_minutes: number;
+  // 0.2.3+: folder inside the first notes folder where each edition is also
+  // saved as markdown (null/"" = off), and a monthly AI spend to warn at.
+  editions_folder?: string | null;
+  monthly_budget_usd?: number | null;
   // response: effective engine model timeout (0.2.0+); patch: null = provider default
   model_timeout_seconds?: number | null;
   has_openrouter_key?: boolean; has_ollama_key?: boolean;   // returned: whether a key is saved

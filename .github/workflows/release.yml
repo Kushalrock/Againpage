@@ -1,9 +1,9 @@
 name: Release
 
-# Build the reader desktop app for macOS, Windows, and Linux on every version
-# tag and attach the installers to a draft GitHub release. The reader is the
-# default (reader-only) Tauri build — no bundled engine — so no PyInstaller /
-# Postgres assets are required; run the engine separately with Docker.
+# Build the desktop app for macOS, Windows, and Linux on every version tag and
+# attach the installers to a draft GitHub release. The desktop app has the
+# engine built in (used when a device is set up as the main device); the
+# Android build is a reader only.
 
 on:
   push:
@@ -27,7 +27,7 @@ jobs:
         run: |
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --prerelease \
-              --title "Againpage $TAG" --notes "Againpage reader desktop app (alpha)."
+              --title "Againpage $TAG" --notes "Againpage desktop app (alpha)."
 
   build:
     needs: draft
@@ -60,11 +60,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: desktop/src-tauri
+          workspaces: |
+            desktop/src-tauri
+            engine
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Build & release the reader app
+      - name: Build & release the desktop app
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -73,11 +75,11 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: "Againpage ${{ github.ref_name }}"
           releaseBody: |
-            Againpage reader desktop app (alpha).
+            Againpage desktop app (alpha).
 
-            Run the engine separately (Postgres + API + worker):
-            `docker compose up --build -d` — then open the reader and point it at
-            the engine (defaults to http://localhost:8000).
+            On first launch choose **This is my main device** if your notes are on
+            this computer, or **Read from another device** to read from your main
+            device or a server (`docker compose up --build -d`, see the README).
           releaseDraft: true
           prerelease: true
 

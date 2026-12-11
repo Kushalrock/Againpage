@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { storedApiBase, setApiBase } from '../../api/base'
-import { pingEngine } from '../../api/http'
+import { storedApiBase, setApiBase, storedAccessKey, setAccessKey } from '../../api/base'
+import { checkEngine, type PingResult } from '../../api/http'
 import { color, font } from '../../theme/tokens'
 
 const inputStyle = {
@@ -9,28 +9,27 @@ const inputStyle = {
 } as const
 
 /**
- * Where the reader finds the engine (API + worker). Blank = the same machine
- * (http://localhost:8000). For a split / home-lab setup point it at the server,
- * e.g. http://192.168.1.20:8000 — otherwise the reader can't reach the engine
- * and every screen fails to load. Saved in the browser (localStorage); a reload
- * guarantees every request uses the new base.
+ * Where this app reads from when it isn't the main device: the address of the
+ * main device or server, and its access key. Saved in localStorage; a reload
+ * makes every request use the new address.
  */
 export function ConnectionPanel() {
   const [url, setUrl] = useState(storedApiBase())
-  const [testResult, setTestResult] = useState<null | 'ok' | 'fail'>(null)
+  const [key, setKey] = useState(storedAccessKey())
+  const [testResult, setTestResult] = useState<null | PingResult>(null)
   const [testing, setTesting] = useState(false)
   const [saved, setSaved] = useState(false)
 
   async function test() {
     setTesting(true); setTestResult(null)
-    const ok = await pingEngine(url.trim() || 'http://localhost:8000')
-    setTestResult(ok ? 'ok' : 'fail'); setTesting(false)
+    setTestResult(await checkEngine(url.trim() || 'http://localhost:8000', key.trim())); setTesting(false)
   }
   function save() {
     const next = url.trim()
     const clean = next.replace(/\/+$/, '')
-    const changed = clean !== storedApiBase()
+    const changed = clean !== storedApiBase() || key.trim() !== storedAccessKey()
     setApiBase(next)   // setApiBase already trims + strips
+    setAccessKey(key)
     if (changed) window.location.reload()   // new engine = entirely new data; hard reload for a clean slate
     else setSaved(true)
   }
@@ -38,17 +37,20 @@ export function ConnectionPanel() {
   return (
     <div style={{ padding: '28px 0', borderBottom: `1px solid ${color.border}` }}>
       <div style={{ fontSize: 11, letterSpacing: '.18em', textTransform: 'uppercase', color: color.faint, fontWeight: 600 }}>
-        Engine connection
+        Reading from
       </div>
       <p style={{ fontSize: 14, lineHeight: 1.55, color: color.muted, marginTop: 6 }}>
-        Where the reader talks to the engine (API + worker). Leave blank if the
-        engine runs on this machine. For a server / home-lab, enter its address —
-        e.g. <span style={{ fontFamily: font.mono }}>http://192.168.1.20:8000</span> —
-        or the reader can’t reach the engine and screens won’t load.
+        The main device or server this app reads from — e.g.{' '}
+        <span style={{ fontFamily: font.mono }}>http://192.168.1.20:47800</span> — and its access key,
+        shown on the main device under Settings → This device.
       </p>
       <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
         <input aria-label="engine URL" value={url} placeholder="http://localhost:8000"
           onChange={(e) => { setUrl(e.target.value); setTestResult(null); setSaved(false) }}
+          onKeyDown={(e) => { if (e.key === 'Enter') save() }} style={inputStyle} />
+        <input aria-label="access key" value={key} placeholder="access key (if it asks for one)"
+          autoComplete="off" spellCheck={false}
+          onChange={(e) => { setKey(e.target.value); setTestResult(null); setSaved(false) }}
           onKeyDown={(e) => { if (e.key === 'Enter') save() }} style={inputStyle} />
         <button type="button" onClick={() => void test()} disabled={testing}
           style={{ background: 'transparent', border: `1px solid ${color.borderStrong}`, borderRadius: 5,
@@ -64,7 +66,7 @@ export function ConnectionPanel() {
       {testResult && (
         <span style={{ fontSize: 13, marginTop: 8, display: 'inline-block',
           color: testResult === 'ok' ? color.ok : color.faint, fontStyle: 'italic' }}>
-          {testResult === 'ok' ? 'Reached the press.' : 'No answer at that address.'}
+          {testResult === 'ok' ? 'Reached the press.' : testResult === 'key' ? 'It answered, but wants the right access key.' : 'No answer at that address.'}
         </span>
       )}
       {saved && (

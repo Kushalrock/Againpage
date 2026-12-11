@@ -1,14 +1,13 @@
 {
   "name": "againpage",
-  "version": "0.1.3",
+  "version": "0.2.3",
   "description": "",
   "main": "index.js",
   "scripts": {
-    "db:up": "docker compose -f infra/docker-compose.yaml up -d",
-    "db:down": "docker compose -f infra/docker-compose.yaml down",
-    "db:reset": "cd engine && uv run python scripts/reset_db.py",
-    "dev": "pnpm db:up && pnpm --filter desktop tauri dev",
+    "dev": "pnpm --filter desktop tauri dev",
     "build:desktop": "pnpm --filter desktop tauri build",
+    "engine:test": "cd engine && cargo test",
+    "engine:serve": "cd engine && cargo run --release --bin againpage-server",
     "engine:up": "docker compose up --build -d",
     "engine:logs": "docker compose logs -f",
     "engine:down": "docker compose down"

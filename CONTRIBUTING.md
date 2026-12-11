@@ -14,253 +14,179 @@ first change.
 
 ## 1. What Againpage is
 
-Againpage is a **local-first desktop app** that turns your personal note vault
-(e.g. an Obsidian folder of Markdown files) into a periodical: it periodically
-composes a "morning edition" — an original piece of writing that connects,
-resurfaces, and reflects on your own notes — and presents it in a quiet reader.
+Againpage is a **local-first app** that turns your personal note vault (e.g. an
+Obsidian folder of Markdown files) into a periodical: it composes a "morning
+edition" — an original piece of writing that connects, resurfaces, and
+reflects on your own notes — and presents it in a quiet reader.
 
-Everything runs on your machine: your notes never leave it, the database is a
-local Postgres, and the AI models are either a local Ollama instance or a
-provider key you supply.
+One device is the **main device**: the engine runs there (inside the desktop
+app, or headless as `againpage-server` on a server). Every other device is a
+**reader** pointed at it. The engine keeps everything in one SQLite file and
+talks to AI through a model you control (Ollama, OpenRouter, or any
+OpenAI-compatible endpoint).
 
 The pipeline, at a glance:
 
 ```
 vault (.md files)
-   │  scan + parse frontmatter/title
+   │  scan, parse frontmatter / titles / wikilinks   (vault.rs)
    ▼
-ingest ──► summarise + embed each note ──► store in Postgres (pgvector)
+ingest ──► summarise + embed changed notes ──► SQLite   (pipeline.rs, db.rs)
    │
    ▼
-cluster notes into themes (UMAP + HDBSCAN)
+themes: size-capped average-linkage clustering           (cluster.rs)
    │
    ▼
-compose an edition (writer model) ──► reader renders it
+select today's notes: rotate themes and anchors,
+connections, wildcard, forgotten — each with a reason    (selection.rs)
+   │
+   ▼
+compose the edition (writer model) ──► reader renders it (pipeline.rs, prompts.rs)
 ```
 
 ---
 
 ## 2. Repository layout
 
-This is a **pnpm workspace** (JS/TS packages) plus a **`uv`-managed Python
-engine** and a **Cargo/Tauri desktop shell**.
+A **pnpm workspace** (reader, desktop) plus two Cargo crates (engine, desktop
+shell).
 
 ```
 againpage/
-├── engine/                 # Python backend: API + worker + pipeline
-│   ├── src/againpage/
-│   │   ├── api/            # FastAPI app + routes + schemas
-│   │   ├── worker/         # background job loop (loop.py → againpage-worker)
-│   │   ├── queue/          # pg-backed job queue (FOR UPDATE SKIP LOCKED)
-│   │   ├── scheduler/      # decides when the next edition is due
-│   │   ├── pipeline/       # ingest, reindex, cluster, label
-│   │   ├── vault/          # scan folders, parse frontmatter/titles, watch, links
-│   │   ├── generation/     # prompts, writer, schema validation/repair
-│   │   ├── providers/      # OpenRouter / Ollama / routing + factory
-│   │   ├── storage/        # repository (raw SQL), db pool, migrate, migrations/
-│   │   ├── core/           # pydantic models, scoring, pure helpers
-│   │   ├── sync/           # (sync helpers)
-│   │   └── config.py       # dependency-free .env loader
-│   ├── migrations/ →       # SQL lives in src/againpage/storage/migrations/
-│   ├── scripts/            # build_engine.sh, reset_db.py, run_goldens.py
-│   ├── tests/              # pytest suite (+ conftest.py test-DB isolation)
-│   └── pyproject.toml      # deps, console scripts, pytest config
+├── engine/                 # Rust engine: library + againpage-server binary
+│   ├── src/
+│   │   ├── api.rs          # axum HTTP API the reader talks to (+ access-key check)
+│   │   ├── runner.rs       # in-process job loop + schedule (when editions are due)
+│   │   ├── pipeline.rs     # ingest, reindex, themes, edition generation
+│   │   ├── cluster.rs      # theme clustering
+│   │   ├── selection.rs    # which notes go into an edition, and why
+│   │   ├── providers.rs    # OpenRouter / Ollama / custom; logs every AI call
+│   │   ├── prompts.rs      # writer + summary prompts
+│   │   ├── vault.rs        # scanning, titles, wikilinks, obsidian:// links
+│   │   ├── db.rs           # SQLite schema + queries
+│   │   ├── import.rs       # one-off import from the old Postgres engine
+│   │   ├── lib.rs          # start(Config) → a running engine
+│   │   └── bin/server.rs   # headless server (serve | import | health | version)
+│   ├── examples/simulate.rs# replay N days of picks on an export, no AI calls
+│   ├── scripts/            # export-postgres.sql (migration from 0.2.2)
+│   └── Dockerfile
 │
-├── reader/                 # Vite + React 19 + TS + Tailwind 4 reader UI
+├── reader/                 # Vite + React 19 + TS + Tailwind 4 UI
 │   └── src/
-│       ├── api/            # typed client, http, queries (TanStack Query), fixtures
-│       ├── components/     # shell/, sections/, settings/, Issue, NoteDrawer, Logo
-│       ├── pages/          # Reader, Archive, Settings, Onboarding
-│       ├── lib/            # pure helpers (countdown, masthead, providerDefaults)
-│       ├── types/          # settings, status, issue types
+│       ├── api/            # typed client, http (+ access key), queries, fixtures
+│       ├── components/     # shell/, sections/, settings/, Issue, NoteDrawer, …
+│       ├── pages/          # Reader, Library, MindMap, Archive, Settings, Onboarding
+│       ├── lib/            # pure helpers
+│       ├── types/          # API types
 │       ├── theme/          # design tokens + fonts
-│       └── platform/       # desktop seams (folder picker, key store, connection test)
+│       └── platform/       # desktop / phone seams (folder picker, key store, device host)
 │
-├── desktop/                # Tauri v2 desktop shell (Rust)
-│   └── src-tauri/          # Rust sidecar host, tauri.conf.json, icons, binaries/, resources/
-│
-├── infra/
-│   └── docker-compose.yaml # Postgres 17 + pgvector for local dev
-│
-├── package.json            # workspace root scripts (db:*, dev, build:desktop, engine:*)
-├── pnpm-workspace.yaml
+├── desktop/src-tauri/      # Tauri v2 shell; engine_host.rs runs the engine on the main device
+├── docker-compose.yaml     # the engine as a headless server
+├── scripts/clear-jobs.sh   # cancel stuck jobs through the API
 └── LICENSE
 ```
-
-### Component responsibilities
-
-- **engine** — the brains. A FastAPI HTTP API (`againpage-api`) the reader
-  talks to, and a background worker (`againpage-worker`) that runs ingest,
-  embedding, clustering, and edition generation off a Postgres-backed job
-  queue. Talks to Postgres via `psycopg3` + `pgvector`; talks to AI providers
-  via `httpx`.
-- **reader** — the UI. A single-page React app that renders editions, the
-  archive, onboarding, and settings. In dev it runs standalone against the API;
-  in the desktop build it's bundled as the Tauri frontend.
-- **desktop** — packages the reader + engine + a bundled Postgres into one
-  installable app via Tauri. Day-to-day dev does not require it.
-- **infra** — the local Postgres (image `pgvector/pgvector:pg17`).
 
 ---
 
 ## 3. Prerequisites
 
-| Tool     | Version                       | Why                                  |
-| -------- | ----------------------------- | ------------------------------------ |
-| Node.js  | `v24.x` (see `.nvmrc`)        | reader / workspace tooling           |
-| pnpm     | `10.30.3` (`packageManager`)  | workspace package manager            |
-| `uv`     | latest                        | Python venv + dependency manager     |
-| Python   | `>=3.14` (`engine/pyproject`) | the engine                           |
-| Docker   | any recent                    | local Postgres + pgvector            |
-| Rust     | stable (desktop only)         | Tauri build; not needed for web dev  |
-
-Install with your platform's package manager (`brew install pnpm uv`, etc.).
-Enable pnpm via `corepack enable` if you don't have it.
+| Tool     | Version                       | Why                                 |
+| -------- | ----------------------------- | ----------------------------------- |
+| Node.js  | `v24.x` (see `.nvmrc`)        | reader / workspace tooling          |
+| pnpm     | `10.30.3` (`packageManager`)  | workspace package manager           |
+| Rust     | stable                        | the engine and the desktop shell    |
+| Docker   | optional                      | only to run the engine as a server  |
 
 ---
 
-## 4. First-time setup
+## 4. Running in development
 
 ```bash
-# 1. JS deps (workspace-wide)
 pnpm install
-
-# 2. Python deps (creates engine/.venv)
-cd engine && uv sync && cd ..
-
-# 3. Start Postgres (pgvector) in Docker
-pnpm db:up
+pnpm dev                     # desktop app with the reader in dev mode (Vite on :5173)
 ```
 
-Schema migrations are applied **automatically** when the API or worker boots
-(`migrate.apply(pool)` runs `storage/migrations/*.sql` in order) — there is no
-separate migrate command.
+Choose **This is my main device** on first launch and the app runs the engine
+itself (data in the app's data folder, `engine/againpage.db`).
 
----
-
-## 5. Running in development
-
-You need three things up: **Postgres**, the **API**, the **worker**, and the
-**reader** (or the desktop shell, which wraps the reader).
-
-**Web dev (fastest loop — recommended):** three terminals.
+To work on the reader in a browser against a standalone engine:
 
 ```bash
-# terminal 1 — API (http://127.0.0.1:8000)
-cd engine && uv run againpage-api
-
-# terminal 2 — worker (ingest / embed / cluster / compose)
-cd engine && uv run againpage-worker
-
-# terminal 3 — reader (http://localhost:5173)
+# terminal 1 — engine on http://127.0.0.1:8000 (data in engine/data)
+pnpm engine:serve            # ≡ cd engine && cargo run --release --bin againpage-server
+# terminal 2 — reader on http://localhost:5173
 pnpm --filter reader dev
 ```
 
-The reader talks to `http://localhost:8000` unless `globalThis.__AGAINPAGE_API__`
-is set. Open the reader, complete onboarding (pick a notes folder, choose a
-provider, paste a key), then trigger a re-index from **Settings → Advanced**.
+`againpage-server` reads `AGAINPAGE_DATA` (default `./data`), `AGAINPAGE_BIND`
+(default `127.0.0.1:8000`) and `AGAINPAGE_TOKEN` (access key; none by default).
+Provider keys and models are entered in the app.
 
-**Provider keys & Ollama URL** are entered through the UI (Settings → AI
-source) and stored write-only in the DB — you do not need to edit code or
-`.env` each time. For a headless engine you can alternatively export them; the
-`config.py` loader reads `.env` from cwd / engine / repo root without
-overriding real environment variables.
-
-**Desktop dev (Tauri shell):**
+To see how selection behaves on real data without calling any model, export an
+engine's database (or use the Postgres export) and replay a month:
 
 ```bash
-pnpm dev          # = pnpm db:up && tauri dev (runs the reader inside the shell)
+cd engine && cargo run --example simulate -- export.json /tmp/sim 30
 ```
-
-### Handy root scripts
-
-| Command             | What it does                                              |
-| ------------------- | --------------------------------------------------------- |
-| `pnpm db:up`        | start Postgres (pgvector) via `infra/docker-compose.yaml` |
-| `pnpm db:down`      | stop it                                                    |
-| `pnpm db:reset`     | **drop the schema and re-migrate** (wipes local data)     |
-| `pnpm dev`          | db up + Tauri desktop dev                                 |
-| `pnpm build:desktop`| `tauri build` — packages the app (needs engine sidecars + bundled Postgres) |
-| `pnpm engine:*`     | engine (db + api + worker) via docker compose: up/logs/down |
 
 ---
 
-## 6. Testing
-
-We practice **TDD**: write a failing test, make it pass, refactor. Every change
-should keep both suites green.
-
-**Engine (pytest):**
+## 5. Testing
 
 ```bash
-cd engine
-uv run pytest -q                       # full suite
-uv run pytest tests/storage -q         # a subset
+pnpm engine:test                       # cargo test (engine)
+cd engine && cargo clippy --all-targets -- -D warnings
+pnpm --filter reader test              # Vitest + React Testing Library
+pnpm --filter reader lint
+pnpm --filter reader build             # tsc + vite build
 ```
 
-Engine tests hit a **real Postgres**, isolated to a separate `againpage_test`
-database by the autouse fixture in `engine/tests/conftest.py` — they never
-touch your dev data. Make sure `pnpm db:up` is running.
-
-**Reader (Vitest + React Testing Library):**
-
-```bash
-pnpm --filter reader test              # run once
-pnpm --filter reader test:watch        # watch mode
-pnpm --filter reader lint              # eslint
-pnpm --filter reader build             # tsc typecheck + vite build
-```
-
-Before opening a PR, run all of: engine `pytest`, reader `test`, `lint`, and
-`build`.
+Engine tests use temporary SQLite files and fake providers; they need no
+network. Before opening a PR, run all of the above.
 
 ---
 
-## 7. Conventions
+## 6. Conventions
 
-- **Match the surrounding code.** Follow the naming, comment density, and idiom
-  already present in the file you're editing. The codebase favors small, focused
-  files with one clear responsibility.
-- **TDD.** New behavior comes with tests. Reader components get RTL tests; engine
-  logic gets pytest tests. Bug fixes start with a failing test that reproduces
-  the bug.
-- **Database access** goes through `storage/repository.py` (raw parameterized
-  SQL — no ORM). Schema changes are new numbered files in
-  `storage/migrations/` (e.g. `0005_*.sql`); they apply on boot, so keep them
-  idempotent-friendly and forward-only.
-- **Vectors / pgvector.** Embedding dimension is auto-detected and the column /
-  HNSW index are (re)built to match; note the 2000-dim `vector` HNSW cap
-  (halfvec is used above that). See `repository.py`.
-- **Providers.** All model I/O goes through the `providers/` seam
-  (`Provider` base + OpenRouter / Ollama / routing). Add new capabilities as
-  methods on the base class so every provider implements them.
-- **Cooperative cancellation.** Long jobs (reindex, generate) accept a
-  `cancelled` callback and compute-then-swap so a mid-run cancel discards the
-  in-progress work and leaves the previous state intact.
-- **Commits.** Use clear, conventional-style messages
-  (`fix(engine): …`, `feat(reader): …`, `docs: …`). Keep each commit a
-  coherent, testable unit.
+- **Match the surrounding code.** Small, focused files with one clear job.
+- **Tests with behaviour.** Reader components get RTL tests; engine logic gets
+  Rust unit tests next to the code. Bug fixes start with a failing test.
+- **The HTTP API is a contract.** The phone app and older desktop builds talk to
+  newer engines: add fields, don't rename or remove them. Bump
+  `MIN_READER_VERSION` (engine) or `MIN_ENGINE_VERSION` (reader) only for a
+  real break.
+- **Database.** All SQL lives in `db.rs`; the schema is created on open with
+  `CREATE TABLE IF NOT EXISTS`. Existing users' files must keep opening: a
+  new column needs an upgrade step (e.g. `ALTER TABLE … ADD COLUMN` when it is
+  missing), not just an edit to the `CREATE TABLE`.
+- **Providers.** All model I/O goes through `providers.rs`, which logs each
+  call (kind, model, outcome, cost) for the health and spend warnings.
+- **Never lose notes on a bad mount.** Indexing refuses to run when a notes
+  folder is missing rather than marking every note deleted.
+- **Commits.** Conventional-style messages (`fix(engine): …`,
+  `feat(reader): …`, `docs: …`), each a coherent, testable unit.
 
 ---
 
-## 8. Submitting a change
+## 7. Submitting a change
 
 1. Branch off `main` (do not commit directly to `main`/`master`).
 2. Make the change with tests; keep commits focused.
-3. Run the full gate: engine `pytest`, reader `test` + `lint` + `build`.
+3. Run the full gate from section 5.
 4. Open a PR describing **what** changed and **why**, and how you verified it.
-5. Note any migration, config, or provider-behavior change explicitly in the PR.
+5. Call out any API, schema, or provider-behaviour change explicitly.
 
 ---
 
-## 9. Where to look first
+## 8. Where to look first
 
-- **API surface / routes:** `engine/src/againpage/api/routes.py`
-- **Job worker:** `engine/src/againpage/worker/loop.py`
-- **Data access:** `engine/src/againpage/storage/repository.py`
-- **Edition generation:** `engine/src/againpage/generation/`
-- **Reader entry:** `reader/src/pages/Reader.tsx` and `reader/src/api/`
-- **Desktop shell / packaging:** `desktop/src-tauri/` (`tauri.conf.json`)
+- **API surface:** `engine/src/api.rs`
+- **What goes into an edition:** `engine/src/selection.rs`
+- **Themes:** `engine/src/cluster.rs`
+- **Jobs and schedule:** `engine/src/runner.rs`
+- **Reader entry:** `reader/src/App.tsx`, `reader/src/pages/Reader.tsx`, `reader/src/api/`
+- **Main-device mode:** `desktop/src-tauri/src/engine_host.rs`, `reader/src/platform/device.ts`
 
 Questions or unsure where something belongs? Open a draft PR or an issue and
 ask — a short conversation up front beats a large redirect later.

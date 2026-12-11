@@ -15,6 +15,7 @@ import { Apply } from './sections/Apply'
 import { Wildcard } from './sections/Wildcard'
 import { Forgotten } from './sections/Forgotten'
 import { Colophon } from './sections/Colophon'
+import { WhyTheseNotes } from './sections/WhyTheseNotes'
 import { Review } from './sections/Review'
 import type { SectionKey } from '../types/review'
 
@@ -47,6 +48,7 @@ export function Issue({ issue, minutes }: { issue: IssueResponse; minutes: numbe
         {c.apply && <Apply items={content.apply.slice(0, c.applyN)} />}
         {c.wildcard && content.wildcard && <Wildcard wildcard={content.wildcard} />}
         {c.forgotten && content.forgotten && <Forgotten forgotten={content.forgotten} />}
+        <WhyTheseNotes reasons={issue.reasons ?? []} onOpenNote={openByTitle} />
         <Colophon issueNo={issue.issue_no} />
         <Review issueId={issue.id} themeLabel={issue.theme_label}
           connections={content.connections.slice(0, c.connections)} sections={shownSections} />

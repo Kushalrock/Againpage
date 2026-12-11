@@ -1,5 +1,5 @@
 import type { ApiClient } from './client'
-import { apiBase } from './base'
+import { apiBase, authHeaders } from './base'
 import { generalTimeoutMs, aiTimeoutMs } from '../lib/timeouts'
 
 export class ConnectionError extends Error {
@@ -9,17 +9,25 @@ export function isConnectionError(e: unknown): boolean {
   return e instanceof ConnectionError
 }
 
-export async function pingEngine(url: string, timeoutMs = 8000): Promise<boolean> {
+/** 'ok' when the engine answered and accepted the key, 'key' when it answered
+ * but wants a (different) access key, 'down' when nothing answered. */
+export type PingResult = 'ok' | 'key' | 'down'
+
+export async function checkEngine(url: string, key?: string, timeoutMs = 8000): Promise<PingResult> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
-    const res = await fetch(url.replace(/\/+$/, '') + '/status', { signal: ctrl.signal })
-    return res.ok
+    const res = await fetch(url.replace(/\/+$/, '') + '/status', { signal: ctrl.signal, headers: authHeaders(key) })
+    return res.ok ? 'ok' : res.status === 401 ? 'key' : 'down'
   } catch {
-    return false
+    return 'down'
   } finally {
     clearTimeout(timer)
   }
+}
+
+export async function pingEngine(url: string, key?: string, timeoutMs = 8000): Promise<boolean> {
+  return (await checkEngine(url, key, timeoutMs)) === 'ok'
 }
 
 export function httpClient(baseUrl?: string): ApiClient {
@@ -38,7 +46,11 @@ export function httpClient(baseUrl?: string): ApiClient {
     const timer = setTimeout(() => ctrl.abort(), timeoutMs)
     let res: Response
     try {
-      res = await fetch(base() + p, { ...init, signal: ctrl.signal })
+      res = await fetch(base() + p, {
+        ...init,
+        headers: { ...authHeaders(), ...(init?.headers as Record<string, string> | undefined) },
+        signal: ctrl.signal,
+      })
     } catch {
       // fetch rejects on network failure / DNS / refused, and on abort (timeout):
       // all "can't reach the engine" — surface as a typed connection error.
@@ -88,5 +100,6 @@ export function httpClient(baseUrl?: string): ApiClient {
     saveReview: (issueId: string, review) => put(`/issues/${encodeURIComponent(issueId)}/review`, review),
     setIssueFlags: (id, body) => patch(`/issues/${id}`, body),
     getPromptDefaults: () => get('/prompts/defaults'),
+    getAiHealth: () => get('/ai/health'),
   }
 }

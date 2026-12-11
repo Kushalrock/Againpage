@@ -29,7 +29,7 @@ export function VersionMismatch({ kind, engineVersion, readerVersion, minEngine,
       </h1>
       <p style={{ fontSize: 15, color: color.muted, marginTop: 14, maxWidth: 460 }}>
         {engineOld
-          ? 'The engine powering this press is older than this reader needs. Update it, then try again.'
+          ? 'The device or server this app reads from runs an older Againpage than this reader needs. Update the app on your main device, or the server with the command below, then try again.'
           : 'This reader is older than the press expects. Update the app to the latest build, then try again.'}
       </p>
       {engineOld && (

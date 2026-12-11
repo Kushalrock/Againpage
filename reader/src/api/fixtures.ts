@@ -401,10 +401,10 @@ export const fixtureClient: ApiClient = {
   getIssue: async () => AMOR_FATI,
   getArchive: async () => ARCHIVE,
   getSettings: async (): Promise<SettingsResponse> => ({ ...SETTINGS, vault_note_count: vaultNoteCount,
-    engine_version: '0.2.2', min_reader_version: '0.1.0', model_timeout_seconds: SETTINGS.model_timeout_seconds ?? 120 }),
+    engine_version: '0.2.3', min_reader_version: '0.1.0', model_timeout_seconds: SETTINGS.model_timeout_seconds ?? 120 }),
   saveSettings: async (patch: SettingsPatch): Promise<SettingsResponse> => {
     Object.assign(SETTINGS, patch)
-    return { ...SETTINGS, vault_note_count: vaultNoteCount, engine_version: '0.2.2', min_reader_version: '0.1.0', model_timeout_seconds: SETTINGS.model_timeout_seconds ?? 120 }
+    return { ...SETTINGS, vault_note_count: vaultNoteCount, engine_version: '0.2.3', min_reader_version: '0.1.0', model_timeout_seconds: SETTINGS.model_timeout_seconds ?? 120 }
   },
   getStatus: async () => STATUS,
   reindex: async () => ({ job_id: 'fixture-ingest' }),
@@ -423,4 +423,6 @@ export const fixtureClient: ApiClient = {
   },
   setIssueFlags: async (id, patch) => ({ id, active: patch.active ?? true, favorite: patch.favorite ?? false }),
   getPromptDefaults: async () => ({ writer: 'DEFAULT WRITER VOICE', note_expand: 'DEFAULT NOTE-EXPAND VOICE' }),
+  getAiHealth: async () => ({ ok: true, consecutive_failures: 0, failing_since: null, last_error: null,
+    month_spend_usd: 0.42, budget_usd: 5, warning: null, recent_failures_by_kind: {} }),
 }

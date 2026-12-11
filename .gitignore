@@ -5,20 +5,14 @@ dist-ssr/
 *.local
 .vite/
 
-# ---- Rust / Tauri (desktop/src-tauri) ----
+# ---- Rust (engine, desktop/src-tauri) ----
 # build output — large, regenerated; never commit
 target/
 # Tauri generated files
 **/gen/schemas/
 
-# ---- Python / uv (engine) ----
-.venv/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
-# NOTE: do NOT ignore uv.lock or pyproject.toml — those are committed
+# ---- Engine data (local runs of againpage-server) ----
+/engine/data/
 
 # ---- Secrets / env (critical) ----
 .env

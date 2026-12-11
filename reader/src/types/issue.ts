@@ -17,10 +17,15 @@ export interface IssueContent {
   wildcard: Wildcard | null;
   forgotten: Forgotten | null;
 }
+/** Why a note was picked for an edition (0.2.3+ engines). */
+export type ReasonRole = "anchor" | "fresh" | "connection" | "wildcard" | "forgotten";
+export interface Reason { title: string; role: ReasonRole | string; why: string; }
 export interface IssueResponse {
   id: string; issue_no: number; issue_date: string;  // ISO date
   reading_min: number; theme_label: string;
   content: IssueContent;
+  reasons?: Reason[];            // 0.2.3+: empty for editions written before
+  cost_usd?: number | null;      // 0.2.3+: what the AI calls for it cost, when known
 }
 export interface NoteExpansion {
   title: string; text: string

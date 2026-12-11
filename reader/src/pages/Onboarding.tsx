@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useSaveSettings, useClient } from '../api/queries'
-import { apiBase, setApiBase, storedApiBase } from '../api/base'
+import { apiBase, setApiBase, storedApiBase, setAccessKey, storedAccessKey, setLocalEngine } from '../api/base'
+import { checkEngine } from '../api/http'
 import { usePlatform } from '../platform'
 import { isAndroid } from '../platform/mobile'
 import { lengthLabel } from '../lib/readingLength'
@@ -72,12 +73,18 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const [deliveryTime, setDeliveryTime] = useState('07:00')
   const [profileText, setProfileText] = useState('')
   const [engineUrl, setEngineUrl] = useState(storedApiBase())
+  const [engineKey, setEngineKey] = useState(storedAccessKey())
+  // Desktop app only: run the engine here, or read from another device.
+  const device = platform.device ?? null
+  const [role, setRole] = useState<'main' | 'reader' | null>(device ? null : 'reader')
+  const [welcomeError, setWelcomeError] = useState('')
   const [pathInput, setPathInput] = useState('')
   const [saving, setSaving] = useState(false)
   const mobile = isAndroid()
   const gateRetry = useRef<() => void>(() => void checkAndLeaveWelcome())
 
-  const canNext = step === 1 ? folders.length > 0 : step === 2 ? !!aiSource : true
+  const canNext = step === 0 ? !!role : step === 1 ? folders.length > 0 : step === 2 ? !!aiSource : true
+  const local = role === 'main'
 
   async function pickFolder() {
     const result = await platform.folderPicker.pick()
@@ -98,7 +105,38 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   // Finish; a reachable-but-already-configured engine skips onboarding
   // entirely; reachable-but-unconfigured proceeds to pick a folder.
   async function checkAndLeaveWelcome() {
-    setApiBase(engineUrl)
+    setWelcomeError('')
+    if (role === 'main' && device) {
+      setGate('connecting')
+      try {
+        const info = await device.becomeMain()
+        if (!info.api) throw new Error(info.error ?? 'the engine did not start')
+        setLocalEngine({ api: info.api, key: info.key })
+      } catch (e) {
+        setGate('idle')
+        setWelcomeError(`Couldn't start Againpage on this computer: ${e instanceof Error ? e.message : String(e)}`)
+        return
+      }
+    } else {
+      if (device) {
+        try { await device.becomeReader() } catch { /* stays a reader either way */ }
+        setLocalEngine(null)
+      }
+      setApiBase(engineUrl)
+      setAccessKey(engineKey)
+      if (device || engineKey.trim()) {
+        // Catch a missing / wrong key here, with the fields still on screen.
+        setGate('connecting')
+        const r = await checkEngine(apiBase(), engineKey.trim())
+        if (r === 'key') {
+          setGate('idle')
+          setWelcomeError(engineKey.trim()
+            ? 'That device turned the access key down. Check it on the main device, under Settings → This device.'
+            : 'That device needs an access key. You’ll find it on the main device, under Settings → This device.')
+          return
+        }
+      }
+    }
     setGate('connecting')
     try {
       const s = await client.getSettings()
@@ -193,25 +231,59 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 A paper, from your<br />own mind.
               </h1>
               <p style={{ fontSize: 18, lineHeight: 1.6, color: color.muted, maxWidth: 420, margin: '22px auto 0' }}>
-                Three calm choices and Againpage will start composing a daily edition from the notes you already keep. It takes about a minute.
+                A few calm choices and Againpage will start composing a daily edition from the notes you already keep. It takes about a minute.
               </p>
-              <div style={{ maxWidth: 420, margin: '30px auto 0', textAlign: 'left' }}>
-                <label style={{ fontSize: 13, color: color.faint }}>
-                  Engine URL <span style={{ fontStyle: 'italic' }}>— advanced; only if the engine runs on another machine</span>
-                </label>
-                <input
-                  value={engineUrl}
-                  onChange={(e) => changeEngineUrl(e.target.value)}
-                  placeholder="http://localhost:8000"
-                  aria-label="engine URL"
-                  style={{ width: '100%', marginTop: 6, background: color.card, border: `1px solid ${color.borderStrong}`,
-                    borderRadius: 6, padding: '10px 12px', fontFamily: font.mono, fontSize: 13, color: color.ink }}
-                />
-                <div style={{ fontSize: 12.5, color: color.faint, marginTop: 6, lineHeight: 1.5 }}>
-                  Leave as-is if you're running Againpage on this computer. Set it to e.g.{' '}
-                  <span style={{ fontFamily: font.mono }}>http://your-server:8000</span> to use an engine hosted elsewhere.
+              {device && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginTop: 30, textAlign: 'left' }}>
+                  <button type="button" onClick={() => { setRole('main'); setWelcomeError('') }} style={cardStyle(role === 'main')}>
+                    <div style={labelStyle}>Notes on this computer</div>
+                    <div style={{ fontFamily: font.display, fontWeight: 600, fontSize: 21, color: color.inkStrong, margin: '8px 0 6px' }}>This is my main device</div>
+                    <div style={{ fontSize: 14, lineHeight: 1.5, color: color.muted }}>
+                      Againpage reads your notes and writes editions right here. Your phone and other computers can read from it.
+                    </div>
+                  </button>
+                  <button type="button" onClick={() => { setRole('reader'); setWelcomeError('') }} style={cardStyle(role === 'reader')}>
+                    <div style={labelStyle}>Notes elsewhere</div>
+                    <div style={{ fontFamily: font.display, fontWeight: 600, fontSize: 21, color: color.inkStrong, margin: '8px 0 6px' }}>Read from another device</div>
+                    <div style={{ fontSize: 14, lineHeight: 1.5, color: color.muted }}>
+                      Your main device or a server already runs Againpage. Connect to it with its address and access key.
+                    </div>
+                  </button>
                 </div>
-              </div>
+              )}
+              {role === 'reader' && (
+                <div style={{ maxWidth: 420, margin: '26px auto 0', textAlign: 'left' }}>
+                  <label style={{ fontSize: 13, color: color.faint }}>
+                    {device ? 'Address of your main device or server' : <>Engine URL <span style={{ fontStyle: 'italic' }}>— only if Againpage runs on another machine</span></>}
+                  </label>
+                  <input
+                    value={engineUrl}
+                    onChange={(e) => changeEngineUrl(e.target.value)}
+                    placeholder={device ? 'http://192.168.1.20:47800' : 'http://localhost:8000'}
+                    aria-label="engine URL"
+                    style={{ width: '100%', marginTop: 6, background: color.card, border: `1px solid ${color.borderStrong}`,
+                      borderRadius: 6, padding: '10px 12px', fontFamily: font.mono, fontSize: 13, color: color.ink }}
+                  />
+                  <label style={{ fontSize: 13, color: color.faint, display: 'block', marginTop: 14 }}>
+                    Access key <span style={{ fontStyle: 'italic' }}>— from the main device’s Settings → This device</span>
+                  </label>
+                  <input
+                    value={engineKey}
+                    onChange={(e) => { setEngineKey(e.target.value); setWelcomeError('') }}
+                    placeholder="leave blank if it doesn’t ask for one"
+                    aria-label="access key"
+                    autoComplete="off"
+                    spellCheck={false}
+                    style={{ width: '100%', marginTop: 6, background: color.card, border: `1px solid ${color.borderStrong}`,
+                      borderRadius: 6, padding: '10px 12px', fontFamily: font.mono, fontSize: 13, color: color.ink }}
+                  />
+                </div>
+              )}
+              {welcomeError && (
+                <div role="alert" style={{ maxWidth: 460, margin: '18px auto 0', fontSize: 14, lineHeight: 1.5, color: color.accent, textAlign: 'left' }}>
+                  {welcomeError}
+                </div>
+              )}
             </div>
           )}
 
@@ -223,7 +295,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
               <p style={{ fontSize: 16, lineHeight: 1.6, color: color.muted, marginTop: 10 }}>
                 Choose the folder of markdown files it should read. This is the only thing you grant access to — and it never leaves your machine.
               </p>
-              {!mobile && folders.length === 0 && (
+              {(local || (!device && !mobile)) && folders.length === 0 && (
                 <button
                   type="button"
                   onClick={pickFolder}
@@ -261,7 +333,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                       </div>
                     ))}
                   </div>
-                  {!mobile && (
+                  {(local || (!device && !mobile)) && (
                     <button type="button" onClick={pickFolder}
                       style={{ marginTop: 12, background: 'transparent', border: `1px solid ${color.borderStrong}`,
                         borderRadius: 5, padding: '10px 16px', fontSize: 14, color: color.muted, cursor: 'pointer' }}>
@@ -270,11 +342,13 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                   )}
                   <div style={{ marginTop: 18, display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 14, lineHeight: 1.55, color: color.muted }}>
                     <span style={{ color: color.ok, flex: '0 0 auto', fontWeight: 700 }}>✓</span>
-                    <span>Indexing happens wherever the engine runs. You can fine-tune folders and exclusions later, in Settings.</span>
+                    <span>{local
+                      ? 'Your notes are read on this computer. You can fine-tune folders and exclusions later, in Settings.'
+                      : 'Indexing happens on the device that runs Againpage. You can fine-tune folders and exclusions later, in Settings.'}</span>
                   </div>
                 </>
               )}
-              <div style={{ marginTop: 18 }}>
+              {!local && <div style={{ marginTop: 18 }}>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <input
                     value={pathInput}
@@ -292,12 +366,10 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                   </button>
                 </div>
                 <p style={{ fontSize: 13, color: color.faint, marginTop: 8, lineHeight: 1.5 }}>
-                  Type the folder path <em>as the engine sees it</em> — e.g.{' '}
-                  <span style={{ fontFamily: font.mono }}>/vault/your-folder</span> in the Docker setup, or a path on your
-                  home-lab server. <strong>Only use the folder picker if you run the engine natively with the dev tools</strong>
-                  {' '}(not Docker): it points at this computer, which the containerized engine can’t read.
+                  Type the folder path <em>as that device or server sees it</em> — e.g.{' '}
+                  <span style={{ fontFamily: font.mono }}>/vault/your-folder</span> on a server running the Docker image.
                 </p>
-              </div>
+              </div>}
             </div>
           )}
 

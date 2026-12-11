@@ -23,168 +23,112 @@ writing that connects ideas across your notes, resurfaces things you'd
 forgotten, and gives you a reason to re-encounter your own thinking. It then
 presents it in a quiet, newspaper-like reader.
 
-It is **local-first**: it runs on your machine, stores everything in a local
-database, and — with a local model — never sends a single note over the network.
+It is **local-first**: one app on your own computer reads the notes, keeps
+everything in a single local file, and — with a local model — never sends a
+note over the network.
 
-> **Alpha.** Againpage is early software. Today you run it locally with Docker
-> (below). A packaged one-click desktop app is on the roadmap.
+> **Alpha.** Againpage is early software.
 
 ## Features
 
 - **Composed, not collected** — each edition is original writing (a lead essay,
   connections between notes, standalone summaries, questions, things to apply),
   not a list of links.
-- **Reads across your whole vault** — scans your Markdown, embeds every note,
-  and clusters them into themes so editions draw unexpected connections.
-- **Click any note, read it in depth** — a slide-in drawer shows a rich ~500-word
-  summary of any single note, on demand.
-- **On your schedule** — pick a delivery time and an "every N days" cadence, with
-  a live countdown to your next edition.
-- **Private by design** — your notes stay on your machine; with Ollama, editions
-  compose fully offline.
+- **Reads across your whole vault** — summarises and embeds every note, groups
+  them into themes (about one per seven notes), and rotates through those themes
+  and notes so editions don't keep returning to the same few.
+- **"Why these notes?"** — every edition says why each note was picked.
+- **Click any note, read it in depth** — a slide-in drawer with a ~500-word
+  summary of the note, and a button to open it in Obsidian.
+- **Editions in your vault** — optionally save each edition as a markdown note.
+- **On your schedule** — a delivery time, an "every N days" cadence, and a live
+  countdown to the next edition.
+- **Keeps an eye on the AI** — a banner when AI calls keep failing, when the
+  month's spend passes your budget, or when an OpenRouter key runs low.
 - **Bring your own models** — local via **Ollama**, or hosted via **OpenRouter**,
-  all configured in the app.
+  configured in the app.
 
 ## Setting up
 
-There are two ways to run Againpage:
+Download the app for your OS from the
+[Releases](https://github.com/Kushalrock/Againpage/releases) page (macOS
+`.dmg`, Windows `.exe`/`.msi`, Linux `.AppImage`/`.deb`, Android `.apk`). On
+first launch it asks one question:
 
-- **[For personal use](#for-personal-use)** — run the engine with **Docker** and
-  use the **downloaded reader app**. No coding tools required.
-- **[For development](#for-development)** — run everything from source with the
-  dev toolchain. You use your **own filesystem** directly, so none of the Docker
-  path caveats apply.
+- **This is my main device** — your notes are on this computer. Againpage reads
+  them, writes editions here, and can serve your other devices. Editions arrive
+  while this computer is on.
+- **Read from another device** — your notes live on your main device or on a
+  server. Enter its address and access key.
 
-### For development
+Then pick your notes folder, an AI source — an
+**[OpenRouter](https://openrouter.ai/) key** (simplest; covers writing and
+embeddings) or **[Ollama](https://ollama.com/download)** (fully local:
+`ollama pull nomic-embed-text` plus a chat model) — and when editions should
+arrive. That's it.
 
-Install the toolchain:
+### Reading on your other devices
 
-| Tool | For |
-|---|---|
-| [Docker](https://docs.docker.com/get-docker/) | local Postgres (`pnpm db:up`) |
-| Node 24 + pnpm 10.30.3 | reader + workspace |
-| [uv](https://docs.astral.sh/uv/) + Python ≥ 3.14 | the engine |
-| Rust (stable) | building the desktop app (optional) |
+On the main device open **Settings → This device** and turn on **Let my other
+devices read from this one**. It shows an address (e.g.
+`http://192.168.1.20:47800`) and an access key. On the phone or the other
+computer choose **Read from another device** and enter both.
 
-```bash
-pnpm install
-cd engine && uv sync && cd ..
-pnpm db:up                             # Postgres (pgvector) in Docker
-# then three terminals:
-cd engine && uv run againpage-api      # API   → :8000
-cd engine && uv run againpage-worker   # worker
-pnpm --filter reader dev               # reader → :5173
-```
+That address works on your home network. To read from anywhere, put the devices
+on a private network such as [Tailscale](https://tailscale.com/) and use the
+main device's Tailscale address with the same port.
 
-Run natively like this and the engine reads your **real filesystem** — you use
-ordinary absolute paths, and the folder picker works normally. None of the
-Docker mount rules below apply. Full details: [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+### Always-on: a server as the main device
 
-### For personal use
-
-The **reader** is a downloadable desktop app; the **engine** (Postgres + API +
-worker) runs with Docker. First: install **Docker**, pick an **AI source** — an
-**[OpenRouter](https://openrouter.ai/) key** (one key covers writing **and**
-embeddings; simplest) or **[Ollama](https://ollama.com/download)** (fully local:
-`ollama pull nomic-embed-text` + a chat model) — and clone the repo:
+If you'd rather not depend on a laptop being awake, run the same engine
+headless on a server, NAS or VPS. It is one small container with one SQLite
+file:
 
 ```bash
-git clone <this-repo-url> againpage && cd againpage
+git clone https://github.com/Kushalrock/Againpage.git againpage && cd againpage
+AGAINPAGE_TOKEN=$(openssl rand -hex 24) VAULT_PATH=/path/to/notes docker compose up --build -d
 ```
 
-> **⚠️ The one Docker rule — read this.** The engine runs in a container and can
-> only read a folder you *mount* into it. So **mount the *parent* folder** of your
-> notes as `VAULT_PATH`; it appears inside the engine at `/vault`. Then in the
-> reader, write each notes folder as **`/vault/<folder-name>`**. (A
-> `\\server\share` URL won't work — mount the share on the host first, then point
-> `VAULT_PATH` at that host path.)
->
-> **Do NOT use the reader's folder picker here.** It points at *your* machine,
-> which the containerized engine can't read — type `/vault/<folder-name>`
-> instead. The picker is only for the [development](#for-development) setup
-> (native engine, no Docker).
+Your notes appear inside it at `/vault`, so in the app choose **Read from
+another device**, enter the server's address and the `AGAINPAGE_TOKEN` as the
+access key, and set the notes folder to `/vault`. The API listens on
+`127.0.0.1:8000`; reach it from your devices over a private network
+(`tailscale serve --bg 8000`) or an HTTPS reverse proxy. Keep the notes on the
+server in sync with your devices however you like (Syncthing, git, a network share…).
 
-#### 1. Everything on one machine
+Coming from the old Python engine (0.2.2 or earlier)? Export its database with
+[`engine/scripts/export-postgres.sql`](./engine/scripts/export-postgres.sql) and
+import it — see the comment at the top of [`docker-compose.yaml`](./docker-compose.yaml).
+Notes, editions, summaries and reviews carry over; themes are rebuilt.
 
-```bash
-# mount the PARENT of your notes; it appears inside the engine at /vault
-VAULT_PATH="/Users/you/Documents" docker compose up --build -d
-```
+### Android
 
-Download the reader for your OS (macOS `.dmg`, Windows `.exe`/`.msi`, Linux
-`.AppImage`/`.deb`) from the **Releases** page and open it — it connects to
-`http://localhost:8000` automatically. Then, in the reader:
+The Android app is a reader: on first launch enter your main device's or
+server's address and access key. Use an **`https://`** address (e.g. a
+Tailscale `https://your-host.tailXXXX.ts.net` name from `tailscale serve`): the
+release build blocks plain `http`.
 
-1. **Notes folder** — type `/vault/<folder-name>`. E.g. notes in
-   `~/Documents/Notes` → you mounted `~/Documents`, so enter `/vault/Notes`. Add
-   as many `/vault/...` folders as you like.
-2. **AI source** — OpenRouter key, or Ollama at `http://host.docker.internal:11434`.
-   **Test connection.**
-3. **Index** — Settings → Advanced → **Re-index notes & embeddings**, then generate
-   and read.
+> **Tailscale + Android gotcha.** If the address loads in the phone's browser
+> but the app can't resolve a `…ts.net` name, turn **Settings → Network &
+> internet → Private DNS → Off**. Android's Private DNS bypasses Tailscale's
+> resolver for the system WebView.
 
-To stop the engine: `docker compose down` (data persists in a Docker volume).
+Optionally enable **Settings → Preferences → "Notify me when an edition is
+ready"** for a local notification shortly after each edition's delivery time.
 
-*Don't want Docker?* If you already have the dev tools, use
-[For development](#for-development) instead — it runs against your own
-filesystem, no mounting.
-
-#### 2. Split — home lab / server
-
-Engine on a server or NAS, reader on your laptop.
-
-**On the server** — mount the parent folder of your notes (a network share
-mounted on the server works) and start the engine:
-
-```bash
-VAULT_PATH="/mnt/notes" pnpm engine:up     # ≡ docker compose up --build -d ; API on 0.0.0.0:8000
-```
-
-**On your laptop** — download and open the reader, then **point it at the
-server** (required — otherwise every screen fails to load):
-
-1. Set the **Engine URL** to `http://SERVER_IP:8000` — in onboarding (welcome
-   step) or later in **Settings → Engine connection**.
-2. Set the notes folder to `/vault/<folder-name>` — the path on the **server**,
-   as mounted (again, type it; don't use the picker). *If you run the engine
-   **natively** on the server (dev tools, no Docker), there's no mount — use the
-   real path like `/mnt/notes/vault1`; the `/vault/...` prefix only exists
-   because of the Docker mount.*
-3. AI source → index → read, as above.
-
-#### Android (reader)
-
-There's also an Android build of the reader. Download `Againpage_<version>_android.apk`
-from the [Releases](https://github.com/Kushalrock/Againpage/releases) page and open
-it on your phone — Android will ask you to allow installing from this source; enable
-it, then install. It's a thin client, so it works exactly like the split setup above:
-on the welcome step set the **Engine URL** to your server (e.g. your Tailscale/VPN
-address such as `https://your-host.tailXXXX.ts.net`), and it reads from the engine —
-it never indexes locally, so there's no folder picker. If the engine is already set
-up, onboarding exits on its own once it connects. Use an **`https://`** engine URL:
-the release build blocks plain-`http` (cleartext) traffic.
-
-> **Tailscale + Android gotcha.** If the engine loads in the phone's browser but
-> the app fails with a name-resolution error (the reader can't reach a
-> MagicDNS `…ts.net` address), turn **Settings → Network & internet → Private
-> DNS → Off**. Android's Private DNS (DNS-over-TLS) routes lookups through a
-> public resolver that can't see private Tailscale names; the system WebView
-> follows it even though Chrome works around it. With Private DNS off, the
-> system uses Tailscale's resolver and the app connects.
-
-Optionally enable **Settings → Preferences → "Notify me when an edition is ready"** to get a local notification a few minutes after each edition's delivery time (Android only; asks for notification permission).
-
-> **⚠️ Security.** The engine API is **unauthenticated** and single-user. Keep it
-> on a **trusted LAN or VPN** — never expose it to the public internet; anyone who
-> can reach it can read your notes.
+> **Security.** Anyone who can reach the engine with its access key can read
+> your notes. The main device's key is created for you; a server needs
+> `AGAINPAGE_TOKEN`. Keep it to your home network or a private network such as
+> Tailscale rather than the open internet.
 
 ## Privacy
 
-- Everything runs on your machine — a local Postgres database and a local reader.
-- With **Ollama** selected, no note ever leaves your computer; editions can be
+- Your notes are read on your main device (or your own server) and stored in a
+  local SQLite file there.
+- With **Ollama** selected, no note leaves your machines; editions can be
   composed with the network disconnected.
-- Notes only reach a hosted provider (OpenRouter) if you explicitly choose it for
-  the writer model.
+- With **OpenRouter**, note text is sent to the models you chose, only to
+  summarise notes and write editions.
 - No account, no sign-up, no telemetry.
 
 ## Documentation & contributing

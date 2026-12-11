@@ -11,30 +11,22 @@ concurrency:
 
 jobs:
   engine:
-    name: engine (pytest)
+    name: engine (cargo test · clippy)
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: pgvector/pgvector:pg17
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 5s --health-retries 20
-    env:
-      # conftest derives againpage_test from this and uses the postgres DB as admin.
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/againpage
     steps:
       - uses: actions/checkout@v4
-      - name: Install uv (+ Python)
-        uses: astral-sh/setup-uv@v5
-      - name: Sync dependencies
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+      - name: Test
         working-directory: engine
-        run: uv sync
-      - name: Run tests
+        run: cargo test --locked
+      - name: Clippy
         working-directory: engine
-        run: uv run pytest -q
+        run: cargo clippy --locked --all-targets -- -D warnings
 
   reader:
     name: reader (lint · test · build)

@@ -48,7 +48,7 @@ test('typing a path adds it (the Docker-friendly way)', () => {
 
 test('warns against the picker outside a dev/native setup', () => {
   wrap(['/a'], [])
-  expect(screen.getByText(/only use the picker if you run the engine/i)).toBeInTheDocument()
+  expect(screen.getByText(/only use the picker if the engine runs on/i)).toBeInTheDocument()
 })
 
 test('remove folder drops it', () => {

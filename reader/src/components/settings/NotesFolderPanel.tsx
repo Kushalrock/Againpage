@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { usePlatform } from '../../platform'
 import { isAndroid } from '../../platform/mobile'
+import { isLocalEngine } from '../../api/base'
 import { color, font } from '../../theme/tokens'
 import { useStatus, useReindex } from '../../api/queries'
 import { timeAgo } from '../../lib/timeAgo'
@@ -26,6 +27,7 @@ export function NotesFolderPanel({
 }) {
   const platform = usePlatform()
   const mobile = isAndroid()
+  const local = isLocalEngine()
   const [newExcluded, setNewExcluded] = useState('')
   const [newPath, setNewPath] = useState('')
   const status = useStatus()
@@ -77,7 +79,7 @@ export function NotesFolderPanel({
           style={{ background: 'transparent', border: `1px solid ${color.borderStrong}`, borderRadius: 5,
             padding: '10px 16px', fontSize: 14, color: color.muted, cursor: 'pointer', whiteSpace: 'nowrap' }}>Add path</button>
       </div>
-      {!mobile && (
+      {(local || (!platform.device && !mobile)) && (
         <button type="button" onClick={addFolder}
           style={{ marginTop: 8, background: 'transparent', border: `1px solid ${color.borderStrong}`, borderRadius: 5,
             padding: '8px 14px', fontSize: 13, color: color.faint, cursor: 'pointer' }}>
@@ -85,10 +87,11 @@ export function NotesFolderPanel({
         </button>
       )}
       <p style={{ fontSize: 12.5, color: color.faint, marginTop: 8, lineHeight: 1.5 }}>
-        Type the path <em>as the engine sees it</em> — e.g.{' '}
-        <span style={{ fontFamily: font.mono }}>/vault/your-folder</span>. Only use the picker if you run the engine
-        <strong> natively with the dev tools</strong> (not Docker): it points at <em>this</em> computer, which the
-        containerized engine can’t read.
+        {local
+          ? <>This computer is the main device, so pick folders on it, or type their full path.</>
+          : <>Type the path <em>as the main device or server sees it</em> — e.g.{' '}
+            <span style={{ fontFamily: font.mono }}>/vault/your-folder</span> on a server running the Docker image.
+            Only use the picker if the engine runs on <em>this</em> computer.</>}
       </p>
 
       <div style={{ fontSize: 14, color: color.muted, marginTop: 14 }}>

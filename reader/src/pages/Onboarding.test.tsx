@@ -149,3 +149,73 @@ test('welcome step calls onDone when the engine is reachable + already configure
   fireEvent.click(screen.getByText(/Begin/i))
   await waitFor(() => expect(called).toBe(true))
 })
+
+// ---- Desktop app: main device or reader ----
+import { vi } from 'vitest'
+import type { DeviceHost, DeviceInfo } from '../platform'
+import { apiBase, accessKey, setLocalEngine } from '../api/base'
+import * as http from '../api/http'
+
+const mainInfo: DeviceInfo = { mode: 'main', api: 'http://127.0.0.1:47800', key: 'k3y', share: false, addresses: [], error: null }
+function deviceHost(over: Partial<DeviceHost> = {}): DeviceHost {
+  return {
+    info: async () => ({ ...mainInfo, mode: null, api: null }),
+    becomeMain: vi.fn(async () => mainInfo),
+    becomeReader: vi.fn(async () => ({ ...mainInfo, mode: 'reader' as const, api: null, key: null })),
+    setSharing: async () => mainInfo,
+    newKey: async () => mainInfo,
+    ...over,
+  }
+}
+function wrapDevice(device: DeviceHost, onDone: () => void = () => {}) {
+  const qc = new QueryClient()
+  return render(<QueryClientProvider client={qc}>
+    <ClientContext.Provider value={unconfiguredClient}>
+      <PlatformContext.Provider value={{ ...fakePlatform(), device }}>
+        <Onboarding onDone={onDone} />
+      </PlatformContext.Provider></ClientContext.Provider></QueryClientProvider>)
+}
+
+afterEach(() => { setLocalEngine(null); vi.restoreAllMocks() })
+
+test('desktop: nothing happens until a role is chosen', async () => {
+  const device = deviceHost()
+  wrapDevice(device)
+  fireEvent.click(screen.getByText(/Begin/i))
+  expect(screen.getByText(/This is my main device/i)).toBeInTheDocument()
+  expect(device.becomeMain).not.toHaveBeenCalled()
+})
+
+test('desktop: main device starts the engine here and reads from it', async () => {
+  const device = deviceHost()
+  wrapDevice(device)
+  fireEvent.click(screen.getByText(/This is my main device/i))
+  expect(screen.queryByLabelText(/engine URL/i)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByText(/Begin/i))
+  expect(await screen.findByText(/Point AgainPage at your notes/i)).toBeInTheDocument()
+  expect(device.becomeMain).toHaveBeenCalled()
+  expect(apiBase()).toBe('http://127.0.0.1:47800')
+  expect(accessKey()).toBe('k3y')
+  expect(screen.getByText(/Choose folder/i)).toBeInTheDocument()          // local picker
+  expect(screen.queryByLabelText(/folder path/i)).not.toBeInTheDocument()  // no server-path typing
+})
+
+test('desktop: a reader that needs a key is told so before going on', async () => {
+  vi.spyOn(http, 'checkEngine').mockResolvedValue('key')
+  const device = deviceHost()
+  wrapDevice(device)
+  fireEvent.click(screen.getByText(/Read from another device/i))
+  fireEvent.change(screen.getByLabelText(/engine URL/i), { target: { value: 'http://192.168.1.20:47800' } })
+  fireEvent.click(screen.getByText(/Begin/i))
+  expect(await screen.findByRole('alert')).toHaveTextContent(/needs an access key/i)
+  expect(device.becomeReader).toHaveBeenCalled()
+  expect(screen.getByLabelText(/access key/i)).toBeInTheDocument()
+})
+
+test('desktop: if the engine cannot start, say why and stay put', async () => {
+  const device = deviceHost({ becomeMain: vi.fn(async () => { throw new Error('port in use') }) })
+  wrapDevice(device)
+  fireEvent.click(screen.getByText(/This is my main device/i))
+  fireEvent.click(screen.getByText(/Begin/i))
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/port in use/i))
+})

@@ -11,6 +11,7 @@ import { Connecting, Unreachable } from './components/ConnectionStates'
 import { apiBase, storedApiBase } from './api/base'
 import { useEditionNotifications } from './hooks/useEditionNotifications'
 import { VersionMismatch } from './components/VersionMismatch'
+import { AiHealthBanner } from './components/AiHealthBanner'
 import { checkCompat } from './lib/versionCompat'
 import { READER_VERSION, MIN_ENGINE_VERSION } from './version'
 
@@ -70,6 +71,7 @@ export default function App() {
   }
   return (
     <AppShell active={screen} onNavigate={(s) => navigate(s as Screen)}>
+      {screen !== 'settings' && <AiHealthBanner onOpenSettings={() => navigate('settings')} />}
       {screen === 'reader' && <Reader issueId={issueId} onNavigate={(s) => navigate(s as Screen)} />}
       {screen === 'archive' && (
         <Archive onOpen={(id) => { setIssueId(id); setScreen('reader') }} onNavigate={(s) => navigate(s as Screen)} />

@@ -3,6 +3,7 @@ import { useExpandNote, useLibrary, useNote, useRegenerateNote } from '../api/qu
 import { themeColorMap } from '../lib/themeColors'
 import { expandError } from '../lib/expandError'
 import { color, font } from '../theme/tokens'
+import { openExternal } from '../platform/openExternal'
 import type { NoteRef, NoteTarget } from '../types/library'
 
 /**
@@ -69,6 +70,13 @@ export function NoteDrawer({ target, onClose, onNavigate, onShowOnMap }: {
               ))}
               <span style={{ fontFamily: font.mono, fontSize: 11.5, wordBreak: 'break-all' }}>{shortPath(detail.data.vault_path)}</span>
               {detail.data.featured_issue_no != null && <span>Featured · No. {detail.data.featured_issue_no}</span>}
+              {detail.data.obsidian_url && (
+                <button type="button" onClick={() => void openExternal(detail.data!.obsidian_url!).catch(() => {})}
+                  style={{ background: 'transparent', border: `1px solid ${color.borderStrong}`, borderRadius: 5, padding: '3px 10px',
+                    fontFamily: font.body, fontSize: 12.5, color: color.inkStrong, cursor: 'pointer' }}>
+                  Open in Obsidian ↗
+                </button>
+              )}
             </div>
           )}
 

@@ -23,4 +23,5 @@ export interface ApiClient {
   saveReview(issueId: string, review: ReviewIn): Promise<ReviewOut>
   setIssueFlags(id: string, patch: { active?: boolean; favorite?: boolean }): Promise<{ id: string; active: boolean; favorite: boolean }>
   getPromptDefaults(): Promise<{ writer: string; note_expand: string }>
+  getAiHealth(): Promise<import('../types/status').AiHealthDetail>
 }

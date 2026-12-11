@@ -15,6 +15,8 @@ export interface LibraryNote {
   featured_date: string | null
   has_summary: boolean
   substantive: boolean
+  /** obsidian:// link that opens the note in Obsidian (0.2.3+ engines). */
+  obsidian_url?: string | null
 }
 export interface LibraryResponse { notes: LibraryNote[]; total: number }
 

@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-vi.mock('../../api/http', () => ({ pingEngine: vi.fn(async () => true) }))
+vi.mock('../../api/http', () => ({ checkEngine: vi.fn(async () => 'ok') }))
 import * as http from '../../api/http'
 import { ConnectionPanel } from './ConnectionPanel'
 import { storedApiBase } from '../../api/base'
@@ -35,7 +35,7 @@ test('Test pings the entered URL without committing it', async () => {
   fireEvent.change(screen.getByLabelText(/engine url/i), { target: { value: 'http://new:8000' } })
   fireEvent.click(screen.getByText(/^test$/i))
   await screen.findByText(/reached the press/i)
-  expect(http.pingEngine).toHaveBeenCalledWith('http://new:8000')
+  expect(http.checkEngine).toHaveBeenCalledWith('http://new:8000', '')
   expect(localStorage.getItem('againpage.apiBase')).toBeNull()   // Test does not commit
 })
 
@@ -73,4 +73,21 @@ test('an unchanged Save shows a "Saved." confirmation', async () => {
   fireEvent.change(screen.getByLabelText(/engine url/i), { target: { value: 'http://old:8000' } })
   fireEvent.click(screen.getByText(/^save$/i))
   expect(await screen.findByText(/^saved\.$/i)).toBeInTheDocument()
+})
+
+test('the access key is saved with the address', () => {
+  Object.defineProperty(window, 'location', { value: { reload: vi.fn() }, configurable: true })
+  wrap()
+  fireEvent.change(screen.getByLabelText(/engine URL/i), { target: { value: 'http://192.168.1.20:47800' } })
+  fireEvent.change(screen.getByLabelText(/access key/i), { target: { value: ' abc123 ' } })
+  fireEvent.click(screen.getByText('Save'))
+  expect(localStorage.getItem('againpage.accessKey')).toBe('abc123')
+})
+
+test('a 401 reads as a key problem, not an unreachable engine', async () => {
+  vi.mocked(http.checkEngine).mockResolvedValueOnce('key')
+  wrap()
+  fireEvent.change(screen.getByLabelText(/engine url/i), { target: { value: 'http://new:8000' } })
+  fireEvent.click(screen.getByText(/^test$/i))
+  expect(await screen.findByText(/wants the right access key/i)).toBeInTheDocument()
 })

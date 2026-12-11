@@ -15,10 +15,16 @@ export const browserFolderPicker: FolderPicker = {
 export { tauriFolderPicker } from './folderPicker'
 export { tauriKeyStore } from './keyStore'
 export { httpConnectionTest } from './connectionTest'
+export { tauriDeviceHost, hasDeviceHost } from './device'
+export type { DeviceHost, DeviceInfo } from './device'
 
 import { createContext, useContext } from 'react'
 import { httpConnectionTest } from './connectionTest'
-export interface Platform { folderPicker: FolderPicker; keyStore: KeyStore; connectionTest: ConnectionTest }
+export interface Platform {
+  folderPicker: FolderPicker; keyStore: KeyStore; connectionTest: ConnectionTest
+  /** Desktop app only: run the engine here ("main device") or read from elsewhere. */
+  device?: import('./device').DeviceHost | null
+}
 export const PlatformContext = createContext<Platform>({
   folderPicker: browserFolderPicker, keyStore: browserKeyStore,
   connectionTest: httpConnectionTest(),

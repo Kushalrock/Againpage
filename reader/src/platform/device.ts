@@ -1,0 +1,43 @@
+// The desktop app's engine host: whether this device is the "main device"
+// (notes live here, the engine runs inside the app) or a reader of another
+// device / server. Only the desktop app has one; browsers and phones are
+// always readers.
+
+export interface DeviceInfo {
+  mode: 'main' | 'reader' | null
+  /** Where this app reaches its own engine (main device only). */
+  api: string | null
+  key: string | null
+  /** Whether other devices on the network may connect. */
+  share: boolean
+  /** Addresses other devices can use, when sharing. */
+  addresses: string[]
+  error: string | null
+}
+
+export interface DeviceHost {
+  info(): Promise<DeviceInfo>
+  becomeMain(): Promise<DeviceInfo>
+  becomeReader(): Promise<DeviceInfo>
+  setSharing(share: boolean): Promise<DeviceInfo>
+  newKey(): Promise<DeviceInfo>
+}
+
+async function call(cmd: string, args?: Record<string, unknown>): Promise<DeviceInfo> {
+  const { invoke } = await import('@tauri-apps/api/core')
+  return invoke<DeviceInfo>(cmd, args)
+}
+
+export const tauriDeviceHost: DeviceHost = {
+  info: () => call('device_info'),
+  becomeMain: () => call('become_main_device'),
+  becomeReader: () => call('become_reader'),
+  setSharing: (share) => call('set_sharing', { share }),
+  newKey: () => call('new_access_key'),
+}
+
+/** The desktop app (not a browser, not the phone app). */
+export function hasDeviceHost(): boolean {
+  const g = globalThis as { __TAURI_INTERNALS__?: unknown; navigator?: Navigator }
+  return !!g.__TAURI_INTERNALS__ && !/android|iphone|ipad/i.test(g.navigator?.userAgent ?? '')
+}
