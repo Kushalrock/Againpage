@@ -47,8 +47,8 @@ asks for. **Update every app and your server together.**
   server's `AGAINPAGE_TOKEN` as the access key.
 - **You'd rather drop the server and make your computer the main device:** install
   0.3.0 and choose **This is my main device**. It starts fresh: notes are read
-  and summarised again (a few cents with OpenRouter, free with Ollama) and past
-  editions stay on the old server. Importing them into the app is planned for 0.3.1.
+  and summarised again (a few cents with OpenRouter, free with Ollama), and past
+  editions stay on the old server.
 - **Keep the old server's containers** until you're happy with the new setup; it's
   your way back.
 
