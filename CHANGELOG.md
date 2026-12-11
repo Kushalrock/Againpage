@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.1-alpha — AI assistants (MCP)
+
+- **Let your AI assistants read Againpage.** Settings → AI assistants turns on
+  an MCP server inside the engine, so Claude Code, Cursor, Codex, Claude Desktop
+  and other MCP clients can read today's and past editions, search your notes by
+  meaning, open a note's summary and links, find related notes you never linked,
+  and list your themes. Off by default, read-only, with its own key.
+- **You choose what's shared:** editions only; editions and note summaries
+  (default); or full note text. Every request is listed in Settings.
+- Setup snippets for each assistant are ready to copy. Claude Desktop uses the
+  Againpage app itself as a bridge (`Againpage mcp --url … --key …`).
+- Not on phones: a phone running on its own can't answer while Android pauses it.
+
 ## 0.3.0-alpha — one app
 
 **A big change. Read "Upgrading from 0.2.x" before you update.**

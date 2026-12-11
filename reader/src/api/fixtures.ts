@@ -425,4 +425,8 @@ export const fixtureClient: ApiClient = {
   getPromptDefaults: async () => ({ writer: 'DEFAULT WRITER VOICE', note_expand: 'DEFAULT NOTE-EXPAND VOICE' }),
   getAiHealth: async () => ({ ok: true, consecutive_failures: 0, failing_since: null, last_error: null,
     month_spend_usd: 0.42, budget_usd: 5, warning: null, recent_failures_by_kind: {} }),
+  getMcpConfig: async () => ({ enabled: false, key: null, level: 'summaries' as const }),
+  saveMcpConfig: async (p) => ({ enabled: p.enabled ?? false, key: 'apm_fixture', level: p.level ?? 'summaries' }),
+  newMcpKey: async () => ({ enabled: true, key: 'apm_fixture2', level: 'summaries' as const }),
+  getMcpLog: async () => ({ calls: [] }),
 }

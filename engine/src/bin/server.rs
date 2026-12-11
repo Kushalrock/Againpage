@@ -59,7 +59,13 @@ async fn main() -> Result<()> {
             );
             Ok(())
         }
-        Some(other) => anyhow::bail!("unknown command '{other}' (try: import, version)"),
+        // MCP over stdio for assistants that can only start a program
+        // (Claude Desktop). Relays to an engine's /mcp.
+        Some("mcp") => {
+            let (url, key) = againpage_engine::mcp::bridge_args(&args[1..])?;
+            againpage_engine::mcp::stdio_bridge(&url, &key).await
+        }
+        Some(other) => anyhow::bail!("unknown command '{other}' (try: import, mcp, version)"),
         None => {
             let bind = std::env::var("AGAINPAGE_BIND").unwrap_or_else(|_| "127.0.0.1:8000".into());
             let token = std::env::var("AGAINPAGE_TOKEN").ok().filter(|t| !t.trim().is_empty());

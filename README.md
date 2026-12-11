@@ -130,6 +130,24 @@ ready"** for a local notification shortly after each edition's delivery time.
 > `AGAINPAGE_TOKEN`. Keep it to your home network or a private network such as
 > Tailscale rather than the open internet.
 
+### AI assistants (MCP)
+
+Againpage can let the AI assistants you already use (Claude Code, Cursor,
+Codex, Claude Desktop and others that speak MCP) read your editions and search
+your notes by meaning. It's **off by default**: turn it on in
+**Settings → AI assistants**, choose what they can see (editions only;
+editions and note summaries, the default; or full note text), and copy the
+ready-made setup for your assistant. It is read-only, uses its own key
+(separate from the access key your devices use), and lists every request.
+
+- Claude Code, Cursor and Codex connect to `<engine address>/mcp` directly.
+- Claude Desktop starts the Againpage app as a small bridge
+  (`Againpage mcp --url … --key …`); a server's `againpage-server mcp` does the same.
+- Whatever an assistant reads goes to the model it uses, usually in the cloud.
+- MCP lives on the same address as the engine. If you put the engine on a
+  public web address, `/mcp` is public too, protected only by its key. That
+  isn't recommended; use a private network such as Tailscale.
+
 ## Privacy
 
 - Your notes are read on your main device (or your own server) and stored in a
@@ -138,6 +156,8 @@ ready"** for a local notification shortly after each edition's delivery time.
   composed with the network disconnected.
 - With **OpenRouter**, note text is sent to the models you chose, only to
   summarise notes and write editions.
+- With **AI assistants (MCP)** turned on, what an assistant asks for is sent to
+  the model that assistant uses. Off by default.
 - No account, no sign-up, no telemetry.
 
 ## Documentation & contributing

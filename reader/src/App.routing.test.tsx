@@ -66,7 +66,7 @@ test('Reader compose-themes CTA navigates to Settings when not indexed', async (
     getReview: async () => { throw new Error('unused') },
     saveReview: async () => { throw new Error('unused') },
     setIssueFlags: async () => ({}) as never,
-    getPromptDefaults: async () => ({ writer: 'DEFAULT WRITER VOICE', note_expand: 'DEFAULT NOTE-EXPAND VOICE' }), getAiHealth: async () => { throw new Error('unused') },
+    getPromptDefaults: async () => ({ writer: 'DEFAULT WRITER VOICE', note_expand: 'DEFAULT NOTE-EXPAND VOICE' }), getAiHealth: async () => { throw new Error('unused') }, getMcpConfig: async () => { throw new Error('unused') }, saveMcpConfig: async () => { throw new Error('unused') }, newMcpKey: async () => { throw new Error('unused') }, getMcpLog: async () => { throw new Error('unused') },
   }
   const qc = new QueryClient()
   render(<QueryClientProvider client={qc}>
@@ -164,7 +164,7 @@ describe('App version compatibility gate', () => {
     getReview: async () => { throw new Error('unused') },
     saveReview: async () => { throw new Error('unused') },
     setIssueFlags: async () => ({}) as never,
-    getPromptDefaults: async () => ({ writer: 'DEFAULT WRITER VOICE', note_expand: 'DEFAULT NOTE-EXPAND VOICE' }), getAiHealth: async () => { throw new Error('unused') },
+    getPromptDefaults: async () => ({ writer: 'DEFAULT WRITER VOICE', note_expand: 'DEFAULT NOTE-EXPAND VOICE' }), getAiHealth: async () => { throw new Error('unused') }, getMcpConfig: async () => { throw new Error('unused') }, saveMcpConfig: async () => { throw new Error('unused') }, newMcpKey: async () => { throw new Error('unused') }, getMcpLog: async () => { throw new Error('unused') },
   }
 
   test('engine too old (below MIN_ENGINE) shows the VersionMismatch page', async () => {

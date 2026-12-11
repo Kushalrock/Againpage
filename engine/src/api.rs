@@ -89,9 +89,102 @@ pub fn router(state: AppState) -> Router {
         .route("/jobs/cancel", post(cancel_jobs))
         .route("/status", get(status))
         .route("/ai/health", get(ai_health))
+        .route("/mcp/config", get(mcp_config).put(put_mcp_config))
+        .route("/mcp/key", post(mcp_new_key))
+        .route("/mcp/log", get(mcp_log))
         .layer(middleware::from_fn_with_state(state.clone(), auth))
         .layer(cors)
+        // /mcp has its own key and switch, checked in the handler; the
+        // readers' access key doesn't open it.
+        .route("/mcp", post(mcp_endpoint).get(mcp_get).delete(mcp_get))
         .with_state(state)
+}
+
+// ------------------------------------------------------------------ MCP
+
+fn mcp_config_json(c: &crate::mcp::McpConfig) -> Value {
+    json!({"enabled": c.enabled, "key": c.key, "level": c.level.as_str()})
+}
+
+async fn mcp_config(State(st): State<AppState>) -> ApiResult<Json<Value>> {
+    Ok(Json(mcp_config_json(&crate::mcp::config(&st.db)?)))
+}
+
+#[derive(Deserialize)]
+struct McpPatch {
+    enabled: Option<bool>,
+    level: Option<String>,
+}
+
+async fn put_mcp_config(State(st): State<AppState>, Json(p): Json<McpPatch>) -> ApiResult<Json<Value>> {
+    let level = match p.level.as_deref() {
+        None => None,
+        Some(l) => Some(crate::mcp::Level::parse(l).ok_or_else(|| err(422, "level must be editions, summaries or full"))?),
+    };
+    Ok(Json(mcp_config_json(&crate::mcp::update(&st.db, p.enabled, level)?)))
+}
+
+async fn mcp_new_key(State(st): State<AppState>) -> ApiResult<Json<Value>> {
+    Ok(Json(mcp_config_json(&crate::mcp::rotate_key(&st.db)?)))
+}
+
+async fn mcp_log(State(st): State<AppState>) -> ApiResult<Json<Value>> {
+    let calls: Vec<Value> = st
+        .db
+        .recent_mcp_calls(50)?
+        .into_iter()
+        .map(|(at, tool, args, ok)| json!({"at": at, "tool": tool, "args": args, "ok": ok}))
+        .collect();
+    Ok(Json(json!({"calls": calls})))
+}
+
+/// Checks the MCP switch and key. 404 when off, so a scan can't tell it's there.
+fn mcp_gate(st: &AppState, h: &HeaderMap) -> Result<(), Response> {
+    let cfg = crate::mcp::config(&st.db).map_err(|e| ApiError::from(e).into_response())?;
+    if !cfg.enabled {
+        return Err(StatusCode::NOT_FOUND.into_response());
+    }
+    let given = h
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .or_else(|| h.get("x-againpage-key").and_then(|v| v.to_str().ok()));
+    match (cfg.key.as_deref(), given) {
+        (Some(k), Some(g)) if same(k, g.trim()) => Ok(()),
+        _ => Err((StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Bearer")], "MCP key missing or wrong").into_response()),
+    }
+}
+
+async fn mcp_endpoint(State(st): State<AppState>, h: HeaderMap, body: String) -> Response {
+    if let Err(r) = mcp_gate(&st, &h) {
+        return r;
+    }
+    let msg: Value = match serde_json::from_str(&body) {
+        Ok(v) => v,
+        Err(_) => return (StatusCode::BAD_REQUEST, Json(json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"parse error"}}))).into_response(),
+    };
+    // Batches (older protocol versions) are answered item by item.
+    if let Some(items) = msg.as_array() {
+        let mut out = vec![];
+        for m in items {
+            if let Some(r) = crate::mcp::handle(&st.db, m).await {
+                out.push(r);
+            }
+        }
+        return if out.is_empty() { StatusCode::ACCEPTED.into_response() } else { Json(Value::Array(out)).into_response() };
+    }
+    match crate::mcp::handle(&st.db, &msg).await {
+        Some(r) => Json(r).into_response(),
+        None => StatusCode::ACCEPTED.into_response(),
+    }
+}
+
+/// No server-sent stream and no sessions: GET/DELETE aren't supported.
+async fn mcp_get(State(st): State<AppState>, h: HeaderMap) -> Response {
+    if let Err(r) = mcp_gate(&st, &h) {
+        return r;
+    }
+    StatusCode::METHOD_NOT_ALLOWED.into_response()
 }
 
 /// Constant-time-ish comparison so the key can't be guessed byte by byte.

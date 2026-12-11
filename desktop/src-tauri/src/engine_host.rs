@@ -52,6 +52,9 @@ pub struct DeviceInfo {
     /// Addresses other devices can use (when sharing).
     addresses: Vec<String>,
     error: Option<String>,
+    /// This app's own program file, which assistants like Claude Desktop
+    /// start as an MCP bridge (`<exe> mcp --url … --key …`).
+    exe: Option<String>,
 }
 
 fn new_key() -> String {
@@ -111,6 +114,7 @@ impl EngineHost {
             share: c.share,
             addresses,
             error: self.last_error.lock().unwrap().clone(),
+            exe: std::env::current_exe().ok().map(|p| p.display().to_string()),
         }
     }
 

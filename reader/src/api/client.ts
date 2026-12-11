@@ -1,3 +1,4 @@
+import type { McpCall, McpConfig, McpLevel } from '../types/mcp'
 import type { IssueResponse, NoteExpansion } from '../types/issue'
 import type { ArchiveResponse } from '../types/archive'
 import type { LibraryResponse, NoteDetail } from '../types/library'
@@ -24,4 +25,9 @@ export interface ApiClient {
   setIssueFlags(id: string, patch: { active?: boolean; favorite?: boolean }): Promise<{ id: string; active: boolean; favorite: boolean }>
   getPromptDefaults(): Promise<{ writer: string; note_expand: string }>
   getAiHealth(): Promise<import('../types/status').AiHealthDetail>
+  /** MCP (engine 0.3.1+): the switch, key and sharing level. */
+  getMcpConfig(): Promise<McpConfig>
+  saveMcpConfig(patch: { enabled?: boolean; level?: McpLevel }): Promise<McpConfig>
+  newMcpKey(): Promise<McpConfig>
+  getMcpLog(): Promise<{ calls: McpCall[] }>
 }

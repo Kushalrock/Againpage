@@ -34,7 +34,7 @@ function client(spy: Spy, active: string[], indexed = true): ApiClient {
     getReview: async () => { throw new Error('unused') },
     saveReview: async () => { throw new Error('unused') },
     setIssueFlags: async () => ({}) as never,
-    getPromptDefaults: async () => ({ writer: 'DEFAULT WRITER VOICE', note_expand: 'DEFAULT NOTE-EXPAND VOICE' }), getAiHealth: async () => { throw new Error('unused') },
+    getPromptDefaults: async () => ({ writer: 'DEFAULT WRITER VOICE', note_expand: 'DEFAULT NOTE-EXPAND VOICE' }), getAiHealth: async () => { throw new Error('unused') }, getMcpConfig: async () => { throw new Error('unused') }, saveMcpConfig: async () => { throw new Error('unused') }, newMcpKey: async () => { throw new Error('unused') }, getMcpLog: async () => { throw new Error('unused') },
   }
 }
 function wrap(active: string[] = [], indexed = true) {

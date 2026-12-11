@@ -7,6 +7,7 @@ import { AdvancedPanel } from '../components/settings/AdvancedPanel'
 import { DevicePanel } from '../components/settings/DevicePanel'
 import { TimeoutsPanel } from '../components/settings/TimeoutsPanel'
 import { VaultAndSpendPanel } from '../components/settings/VaultAndSpendPanel'
+import { AiAssistantsPanel } from '../components/settings/AiAssistantsPanel'
 import { color, font } from '../theme/tokens'
 import type { SettingsPatch } from '../types/settings'
 
@@ -64,6 +65,8 @@ export function Settings() {
       <PreferencesPanel settings={data} onChange={(patch) => scheduleSave(patch)} />
 
       <VaultAndSpendPanel settings={data} onSave={(patch) => save.mutate(patch)} />
+
+      <AiAssistantsPanel />
 
       <TimeoutsPanel modelTimeout={data.model_timeout_seconds ?? 120} />
 

@@ -172,6 +172,14 @@ CREATE TABLE IF NOT EXISTS theme_feedback (
 );
 
 -- Every model call: what it cost and whether it worked (health & spend).
+CREATE TABLE IF NOT EXISTS mcp_calls (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  at         TEXT NOT NULL,
+  tool       TEXT NOT NULL,
+  args       TEXT NOT NULL,
+  ok         INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS ai_calls (
   id                INTEGER PRIMARY KEY AUTOINCREMENT,
   at                TEXT NOT NULL,
@@ -436,6 +444,28 @@ impl Db {
             params![key, value],
         )?;
         Ok(())
+    }
+
+    // ---- MCP call log (newest 200 kept)
+
+    pub fn record_mcp_call(&self, tool: &str, args: &str, ok: bool) -> Result<()> {
+        let c = self.conn();
+        c.execute(
+            "INSERT INTO mcp_calls(at,tool,args,ok) VALUES (?1,?2,?3,?4)",
+            params![Utc::now().to_rfc3339(), tool, args, ok],
+        )?;
+        c.execute("DELETE FROM mcp_calls WHERE id NOT IN (SELECT id FROM mcp_calls ORDER BY id DESC LIMIT 200)", [])?;
+        Ok(())
+    }
+
+    /// (at, tool, args, ok), newest first.
+    pub fn recent_mcp_calls(&self, limit: usize) -> Result<Vec<(String, String, String, bool)>> {
+        let c = self.conn();
+        let mut st = c.prepare("SELECT at,tool,args,ok FROM mcp_calls ORDER BY id DESC LIMIT ?1")?;
+        let v = st
+            .query_map([limit as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(v)
     }
 
     // ---- settings

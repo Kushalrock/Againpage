@@ -101,5 +101,9 @@ export function httpClient(baseUrl?: string): ApiClient {
     setIssueFlags: (id, body) => patch(`/issues/${id}`, body),
     getPromptDefaults: () => get('/prompts/defaults'),
     getAiHealth: () => get('/ai/health'),
+    getMcpConfig: () => get('/mcp/config'),
+    saveMcpConfig: (patch) => put('/mcp/config', patch),
+    newMcpKey: () => post('/mcp/key'),
+    getMcpLog: () => get('/mcp/log'),
   }
 }

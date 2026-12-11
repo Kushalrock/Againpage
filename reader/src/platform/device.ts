@@ -12,6 +12,8 @@ export interface DeviceInfo {
   /** Addresses other devices can use, when sharing. */
   addresses: string[]
   error: string | null
+  /** The app's program file; Claude Desktop starts it as the MCP bridge. */
+  exe?: string | null
 }
 
 export interface DeviceHost {
