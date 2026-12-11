@@ -122,7 +122,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+          targets: aarch64-linux-android
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: desktop/src-tauri
@@ -150,7 +150,9 @@ jobs:
         # runner-injected vars, so resolve NDK_HOME from the shell at run time.
         run: |
           export NDK_HOME="$ANDROID_HOME/ndk/27.1.12297006"
-          pnpm --filter desktop exec tauri android build --apk
+          # arm64 only: every phone from the last ~8 years. One engine copy
+          # instead of four keeps the APK ~50 MB instead of ~87 MB.
+          pnpm --filter desktop exec tauri android build --apk --target aarch64
 
       - name: Upload APK to the draft release
         env:

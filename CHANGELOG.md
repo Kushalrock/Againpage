@@ -13,6 +13,14 @@
   Againpage app itself as a bridge (`Againpage mcp --url … --key …`).
 - Not on phones: a phone running on its own can't answer while Android pauses it.
 
+Also in 0.3.1:
+
+- **Smaller Android app** (about 50 MB instead of 87 MB): built for 64-bit ARM
+  phones only, which is every phone from roughly the last eight years.
+- **Old 0.2.x servers** now get an "Upgrade steps" link in the app instead of a
+  `git pull` command that doesn't work for them.
+- Clearer error messages when saving a review or timeout fails.
+
 ## 0.3.0-alpha — one app
 
 **A big change. Read "Upgrading from 0.2.x" before you update.**
