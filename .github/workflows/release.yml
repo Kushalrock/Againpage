@@ -151,7 +151,7 @@ jobs:
         run: |
           export NDK_HOME="$ANDROID_HOME/ndk/27.1.12297006"
           # arm64 only: every phone from the last ~8 years. One engine copy
-          # instead of four keeps the APK ~50 MB instead of ~87 MB.
+          # instead of four keeps the APK ~25 MB instead of ~87 MB.
           pnpm --filter desktop exec tauri android build --apk --target aarch64
 
       - name: Upload APK to the draft release

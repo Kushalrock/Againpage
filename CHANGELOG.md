@@ -15,7 +15,7 @@
 
 Also in 0.3.1:
 
-- **Smaller Android app** (about 50 MB instead of 87 MB): built for 64-bit ARM
+- **Smaller Android app** (25 MB instead of 87 MB): built for 64-bit ARM
   phones only, which is every phone from roughly the last eight years.
 - **Old 0.2.x servers** now get an "Upgrade steps" link in the app instead of a
   `git pull` command that doesn't work for them.
