@@ -79,7 +79,7 @@ export function NotesFolderPanel({
           style={{ background: 'transparent', border: `1px solid ${color.borderStrong}`, borderRadius: 5,
             padding: '10px 16px', fontSize: 14, color: color.muted, cursor: 'pointer', whiteSpace: 'nowrap' }}>Add path</button>
       </div>
-      {(local || (!platform.device && !mobile)) && (
+      {!mobile && (local || !platform.device) && (
         <button type="button" onClick={addFolder}
           style={{ marginTop: 8, background: 'transparent', border: `1px solid ${color.borderStrong}`, borderRadius: 5,
             padding: '8px 14px', fontSize: 13, color: color.faint, cursor: 'pointer' }}>

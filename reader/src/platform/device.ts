@@ -1,7 +1,6 @@
-// The desktop app's engine host: whether this device is the "main device"
-// (notes live here, the engine runs inside the app) or a reader of another
-// device / server. Only the desktop app has one; browsers and phones are
-// always readers.
+// The app's engine host: whether this device is the "main device" (notes
+// live here, the engine runs inside the app) or a reader of another device /
+// server. The desktop and Android apps have one; a browser is always a reader.
 
 export interface DeviceInfo {
   mode: 'main' | 'reader' | null
@@ -21,6 +20,8 @@ export interface DeviceHost {
   becomeReader(): Promise<DeviceInfo>
   setSharing(share: boolean): Promise<DeviceInfo>
   newKey(): Promise<DeviceInfo>
+  /** How many notes the engine here would see in a folder (0 if unreadable). */
+  countNotes(path: string): Promise<number>
 }
 
 async function call(cmd: string, args?: Record<string, unknown>): Promise<DeviceInfo> {
@@ -34,10 +35,14 @@ export const tauriDeviceHost: DeviceHost = {
   becomeReader: () => call('become_reader'),
   setSharing: (share) => call('set_sharing', { share }),
   newKey: () => call('new_access_key'),
+  countNotes: async (path) => {
+    const { invoke } = await import('@tauri-apps/api/core')
+    return invoke<number>('scan_vault', { path })
+  },
 }
 
-/** The desktop app (not a browser, not the phone app). */
+/** The desktop or Android app (not a browser; there is no iOS build). */
 export function hasDeviceHost(): boolean {
   const g = globalThis as { __TAURI_INTERNALS__?: unknown; navigator?: Navigator }
-  return !!g.__TAURI_INTERNALS__ && !/android|iphone|ipad/i.test(g.navigator?.userAgent ?? '')
+  return !!g.__TAURI_INTERNALS__ && !/iphone|ipad/i.test(g.navigator?.userAgent ?? '')
 }

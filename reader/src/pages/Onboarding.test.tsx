@@ -164,6 +164,7 @@ function deviceHost(over: Partial<DeviceHost> = {}): DeviceHost {
     becomeReader: vi.fn(async () => ({ ...mainInfo, mode: 'reader' as const, api: null, key: null })),
     setSharing: async () => mainInfo,
     newKey: async () => mainInfo,
+    countNotes: async () => 42,
     ...over,
   }
 }
@@ -218,4 +219,44 @@ test('desktop: if the engine cannot start, say why and stay put', async () => {
   fireEvent.click(screen.getByText(/This is my main device/i))
   fireEvent.click(screen.getByText(/Begin/i))
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/port in use/i))
+})
+
+// ---- Android: the phone on its own ----
+describe('phone as the main device', () => {
+  const bridge = {
+    hasNotesAccess: vi.fn(() => false),
+    requestNotesAccess: vi.fn(),
+    isBatteryUnrestricted: vi.fn(() => false),
+    requestBatteryUnrestricted: vi.fn(),
+    storageRoot: () => '/storage/emulated/0',
+  }
+  beforeEach(() => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 15) AppleWebKit')
+    ;(globalThis as { AgainpageAndroid?: unknown }).AgainpageAndroid = bridge
+  })
+  afterEach(() => { delete (globalThis as { AgainpageAndroid?: unknown }).AgainpageAndroid })
+
+  test('says what to expect, and reader is the recommended choice', () => {
+    wrapDevice(deviceHost())
+    expect(screen.getByText(/Notes elsewhere · recommended/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByText(/Use this phone on its own/i))
+    expect(screen.getByText(/What to expect on a phone/i)).toBeInTheDocument()
+    expect(screen.getByText(/isn’t recommended/i)).toBeInTheDocument()
+  })
+
+  test('asks for file access, types the path, and counts what the engine sees', async () => {
+    const device = deviceHost()
+    wrapDevice(device)
+    fireEvent.click(screen.getByText(/Use this phone on its own/i))
+    fireEvent.click(screen.getByText(/Begin/i))
+    await screen.findByText(/Point AgainPage at your notes/i)
+    expect(screen.queryByText(/Choose folder/i)).not.toBeInTheDocument()     // no picker on a phone
+    fireEvent.click(screen.getByText(/Allow access to your notes/i))
+    expect(bridge.requestNotesAccess).toHaveBeenCalled()
+    const input = screen.getByLabelText(/folder path/i)
+    expect(input).toHaveAttribute('placeholder', '/storage/emulated/0/Documents/Obsidian Vault')
+    fireEvent.change(input, { target: { value: '/storage/emulated/0/Documents/Vault' } })
+    fireEvent.click(screen.getByText(/Add path/i))
+    expect(await screen.findByText(/42 notes found/i)).toBeInTheDocument()
+  })
 })

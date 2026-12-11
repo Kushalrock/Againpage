@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSaveSettings, useClient } from '../api/queries'
 import { apiBase, setApiBase, storedApiBase, setAccessKey, storedAccessKey, setLocalEngine } from '../api/base'
 import { checkEngine } from '../api/http'
 import { usePlatform } from '../platform'
 import { isAndroid } from '../platform/mobile'
+import { androidBridge, onReturnToApp } from '../platform/android'
 import { lengthLabel } from '../lib/readingLength'
 import { PROVIDER_DEFAULTS } from '../lib/providerDefaults'
 import { Logo } from '../components/Logo'
@@ -85,15 +86,32 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
   const canNext = step === 0 ? !!role : step === 1 ? folders.length > 0 : step === 2 ? !!aiSource : true
   const local = role === 'main'
+  const phoneMain = local && mobile
+  // On a phone the folder is typed (Android has no folder picker for apps), and
+  // reading it needs "All files access", granted in a system screen.
+  const bridge = mobile ? androidBridge() : null
+  const [notesAccess, setNotesAccess] = useState(() => bridge?.hasNotesAccess() ?? true)
+  const [batteryFree, setBatteryFree] = useState(() => bridge?.isBatteryUnrestricted() ?? true)
+  useEffect(() => {
+    if (!bridge) return
+    return onReturnToApp(() => {
+      setNotesAccess(bridge.hasNotesAccess())
+      setBatteryFree(bridge.isBatteryUnrestricted())
+    })
+  }, [bridge])
+  const showPicker = !mobile && (local || !device)
 
   async function pickFolder() {
     const result = await platform.folderPicker.pick()
     if (result && !folders.some((f) => f.path === result.path)) setFolders([...folders, result])
   }
-  function addPath() {
+  async function addPath() {
     const p = pathInput.trim()
-    if (p && !folders.some((f) => f.path === p)) setFolders([...folders, { path: p, count: 0 }])
     setPathInput('')
+    if (!p || folders.some((f) => f.path === p)) return
+    // The engine runs here, so count what it will see.
+    const count = local && device ? await device.countNotes(p).catch(() => 0) : 0
+    setFolders((fs) => fs.some((f) => f.path === p) ? fs : [...fs, { path: p, count }])
   }
   function removeFolder(path: string) { setFolders(folders.filter((f) => f.path !== path)) }
 
@@ -236,19 +254,31 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
               {device && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginTop: 30, textAlign: 'left' }}>
                   <button type="button" onClick={() => { setRole('main'); setWelcomeError('') }} style={cardStyle(role === 'main')}>
-                    <div style={labelStyle}>Notes on this computer</div>
-                    <div style={{ fontFamily: font.display, fontWeight: 600, fontSize: 21, color: color.inkStrong, margin: '8px 0 6px' }}>This is my main device</div>
+                    <div style={labelStyle}>{mobile ? 'Notes on this phone' : 'Notes on this computer'}</div>
+                    <div style={{ fontFamily: font.display, fontWeight: 600, fontSize: 21, color: color.inkStrong, margin: '8px 0 6px' }}>
+                      {mobile ? 'Use this phone on its own' : 'This is my main device'}</div>
                     <div style={{ fontSize: 14, lineHeight: 1.5, color: color.muted }}>
-                      Againpage reads your notes and writes editions right here. Your phone and other computers can read from it.
+                      {mobile
+                        ? 'Againpage reads your notes and writes editions on this phone. Fine if this is the only place you read.'
+                        : 'Againpage reads your notes and writes editions right here. Your phone and other computers can read from it.'}
                     </div>
                   </button>
                   <button type="button" onClick={() => { setRole('reader'); setWelcomeError('') }} style={cardStyle(role === 'reader')}>
-                    <div style={labelStyle}>Notes elsewhere</div>
+                    <div style={labelStyle}>{mobile ? 'Notes elsewhere · recommended' : 'Notes elsewhere'}</div>
                     <div style={{ fontFamily: font.display, fontWeight: 600, fontSize: 21, color: color.inkStrong, margin: '8px 0 6px' }}>Read from another device</div>
                     <div style={{ fontSize: 14, lineHeight: 1.5, color: color.muted }}>
                       Your main device or a server already runs Againpage. Connect to it with its address and access key.
                     </div>
                   </button>
+                </div>
+              )}
+              {phoneMain && (
+                <div style={{ maxWidth: 460, margin: '22px auto 0', textAlign: 'left', border: `1px solid ${color.borderStrong}`,
+                  background: color.card, borderRadius: 8, padding: '14px 16px', fontSize: 14, lineHeight: 1.55, color: color.muted }}>
+                  <strong style={{ color: color.ink }}>What to expect on a phone.</strong> Android pauses apps in the background, so if
+                  Againpage misses its delivery time it writes the edition the next time you open it, which takes a minute or two.
+                  The first read-through of your notes takes a while and some battery. Letting other devices read from a phone
+                  isn’t recommended; use a computer or a server as the main device for that.
                 </div>
               )}
               {role === 'reader' && (
@@ -295,7 +325,19 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
               <p style={{ fontSize: 16, lineHeight: 1.6, color: color.muted, marginTop: 10 }}>
                 Choose the folder of markdown files it should read. This is the only thing you grant access to — and it never leaves your machine.
               </p>
-              {(local || (!device && !mobile)) && folders.length === 0 && (
+              {phoneMain && !notesAccess && (
+                <div style={{ marginTop: 22, border: `1px solid ${color.borderStrong}`, background: color.card, borderRadius: 8, padding: '16px 18px' }}>
+                  <div style={{ fontSize: 15, lineHeight: 1.55, color: color.ink }}>
+                    Android needs to let Againpage read your files. Turn on <strong>All files access</strong> on the next screen,
+                    then come back. Againpage only reads your notes; it writes into the folder only if you later choose to save editions there.
+                  </div>
+                  {bridge
+                    ? <button type="button" onClick={() => bridge.requestNotesAccess()}
+                        style={{ ...segStyle(true), marginTop: 12 }}>Allow access to your notes</button>
+                    : <div style={{ fontSize: 13.5, color: color.faint, marginTop: 8 }}>Settings → Apps → Againpage → Permissions → Files → Allow management of all files.</div>}
+                </div>
+              )}
+              {showPicker && folders.length === 0 && (
                 <button
                   type="button"
                   onClick={pickFolder}
@@ -333,7 +375,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                       </div>
                     ))}
                   </div>
-                  {(local || (!device && !mobile)) && (
+                  {showPicker && (
                     <button type="button" onClick={pickFolder}
                       style={{ marginTop: 12, background: 'transparent', border: `1px solid ${color.borderStrong}`,
                         borderRadius: 5, padding: '10px 16px', fontSize: 14, color: color.muted, cursor: 'pointer' }}>
@@ -343,32 +385,42 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                   <div style={{ marginTop: 18, display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 14, lineHeight: 1.55, color: color.muted }}>
                     <span style={{ color: color.ok, flex: '0 0 auto', fontWeight: 700 }}>✓</span>
                     <span>{local
-                      ? 'Your notes are read on this computer. You can fine-tune folders and exclusions later, in Settings.'
+                      ? 'Your notes are read on this device. You can fine-tune folders and exclusions later, in Settings.'
                       : 'Indexing happens on the device that runs Againpage. You can fine-tune folders and exclusions later, in Settings.'}</span>
                   </div>
                 </>
               )}
-              {!local && <div style={{ marginTop: 18 }}>
+              {(!local || mobile) && <div style={{ marginTop: 18 }}>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <input
                     value={pathInput}
                     onChange={(e) => setPathInput(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') addPath() }}
-                    placeholder="/vault  (or a path the engine can read)"
+                    onKeyDown={(e) => { if (e.key === 'Enter') void addPath() }}
+                    placeholder={phoneMain ? `${bridge?.storageRoot() ?? '/storage/emulated/0'}/Documents/Obsidian Vault` : '/vault  (or a path the engine can read)'}
                     aria-label="folder path"
                     style={{ flex: 1, background: color.card, border: `1px solid ${color.borderStrong}`, borderRadius: 6,
                       padding: '10px 12px', fontFamily: font.mono, fontSize: 14, color: color.ink }}
                   />
-                  <button type="button" onClick={addPath}
+                  <button type="button" onClick={() => void addPath()}
                     style={{ background: 'transparent', border: `1px solid ${color.borderStrong}`, borderRadius: 5,
                       padding: '10px 16px', fontSize: 14, color: color.muted, cursor: 'pointer', whiteSpace: 'nowrap' }}>
                     Add path
                   </button>
                 </div>
-                <p style={{ fontSize: 13, color: color.faint, marginTop: 8, lineHeight: 1.5 }}>
+                {phoneMain ? (
+                  <p style={{ fontSize: 13, color: color.faint, marginTop: 8, lineHeight: 1.5 }}>
+                    The full path of your notes folder on this phone. Obsidian keeps vaults in <span style={{ fontFamily: font.mono }}>Documents</span> by
+                    default; its vault settings show the exact location.
+                  </p>
+                ) : <p style={{ fontSize: 13, color: color.faint, marginTop: 8, lineHeight: 1.5 }}>
                   Type the folder path <em>as that device or server sees it</em> — e.g.{' '}
                   <span style={{ fontFamily: font.mono }}>/vault/your-folder</span> on a server running the Docker image.
-                </p>
+                </p>}
+                {phoneMain && folders.some((f) => f.count === 0) && (
+                  <p role="alert" style={{ fontSize: 13.5, color: color.accent, marginTop: 8, lineHeight: 1.5 }}>
+                    No notes found in {folders.filter((f) => f.count === 0).map((f) => f.path).join(', ')}. Check the path, and that file access is on.
+                  </p>
+                )}
               </div>}
             </div>
           )}
@@ -514,6 +566,18 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
               <p style={{ fontSize: 17, lineHeight: 1.6, color: color.muted, maxWidth: 440, margin: '18px auto 0' }}>
                 Composed from {folders.reduce((s, f) => s + f.count, 0)} notes in your {folders.length === 1 ? 'folder' : 'folders'}, {aiSummary}. Until then, here's a sample on the house.
               </p>
+              {phoneMain && bridge && !batteryFree && (
+                <div style={{ maxWidth: 440, margin: '22px auto 0', textAlign: 'left', border: `1px solid ${color.borderStrong}`,
+                  background: color.card, borderRadius: 8, padding: '14px 16px', fontSize: 14, lineHeight: 1.55, color: color.muted }}>
+                  For editions closer to on time, let Againpage use the battery without restrictions. Android may still pause it;
+                  then the edition is written when you open the app.
+                  <div>
+                    <button type="button" onClick={() => bridge.requestBatteryUnrestricted()} style={{ ...segStyle(false), marginTop: 10 }}>
+                      Allow background use
+                    </button>
+                  </div>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={onDone}

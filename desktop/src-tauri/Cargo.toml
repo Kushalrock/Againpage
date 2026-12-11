@@ -30,9 +30,9 @@ tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 walkdir = "2"
 
-# The engine runs inside the app when this is the "main device". Not on
-# phones yet: a phone is always a reader for now.
-[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# The engine runs inside the app when this device is the "main device"
+# (desktop and Android; there is no iOS build).
+[target.'cfg(not(target_os = "ios"))'.dependencies]
 againpage-engine = { path = "../../engine" }
 tokio = { version = "1", features = ["time"] }
 rand = "0.9"

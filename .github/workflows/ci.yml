@@ -42,3 +42,37 @@ jobs:
       - run: pnpm --filter reader lint
       - run: pnpm --filter reader test
       - run: pnpm --filter reader build
+
+  android:
+    # Compiles the engine for Android and builds an unsigned arm64 release APK
+    # (with minification), so phone builds break here rather than at release.
+    name: android (arm64 apk)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install SDK packages (platform 36 + NDK)
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - run: pnpm install --frozen-lockfile
+      - name: Build APK (arm64, unsigned)
+        run: |
+          export NDK_HOME="$ANDROID_HOME/ndk/27.1.12297006"
+          pnpm --filter desktop exec tauri android build --apk --target aarch64

@@ -3,6 +3,8 @@ import { usePlatform, type DeviceInfo } from '../../platform'
 import { setLocalEngine } from '../../api/base'
 import { ConnectionPanel } from './ConnectionPanel'
 import { color, font } from '../../theme/tokens'
+import { isAndroid } from '../../platform/mobile'
+import { androidBridge, onReturnToApp } from '../../platform/android'
 
 const label = { fontSize: 11, letterSpacing: '.18em', textTransform: 'uppercase', color: color.faint, fontWeight: 600 } as const
 const ghost = {
@@ -23,6 +25,13 @@ export function DevicePanel() {
   const [error, setError] = useState('')
   const [showKey, setShowKey] = useState(false)
   const [copied, setCopied] = useState('')
+  const phone = isAndroid()
+  const bridge = phone ? androidBridge() : null
+  const [access, setAccess] = useState(() => ({ notes: bridge?.hasNotesAccess() ?? true, battery: bridge?.isBatteryUnrestricted() ?? true }))
+  useEffect(() => {
+    if (!bridge) return
+    return onReturnToApp(() => setAccess({ notes: bridge.hasNotesAccess(), battery: bridge.isBatteryUnrestricted() }))
+  }, [bridge])
 
   useEffect(() => {
     if (device) device.info().then(setInfo, () => setInfo(null))
@@ -55,12 +64,13 @@ export function DevicePanel() {
         <div style={{ padding: '20px 0 28px', borderBottom: `1px solid ${color.border}` }}>
           <div style={label}>This device</div>
           <p style={{ fontSize: 14, lineHeight: 1.55, color: color.muted, marginTop: 6 }}>
-            If your notes live on this computer, make it the main device: Againpage will read them and write editions here,
-            and your other devices can read from it.
+            {phone
+              ? 'If your notes are on this phone and you only read here, Againpage can run on the phone itself. Android pauses it in the background, so a missed edition is written when you next open the app.'
+              : 'If your notes live on this computer, make it the main device: Againpage will read them and write editions here, and your other devices can read from it.'}
           </p>
           <button type="button" style={{ ...ghost, marginTop: 10 }} disabled={busy}
             onClick={() => void act(() => device.becomeMain(), true)}>
-            {busy ? 'Starting…' : 'Make this my main device'}
+            {busy ? 'Starting…' : phone ? 'Run Againpage on this phone' : 'Make this my main device'}
           </button>
           {error && <div role="alert" style={{ marginTop: 10, fontSize: 13.5, color: color.accent }}>{error}</div>}
         </div>
@@ -73,15 +83,41 @@ export function DevicePanel() {
     <div style={{ padding: '28px 0', borderBottom: `1px solid ${color.border}` }}>
       <div style={label}>This device</div>
       <p style={{ fontSize: 14, lineHeight: 1.55, color: color.muted, marginTop: 6 }}>
-        This is your <strong>main device</strong>: Againpage reads your notes and writes editions on this computer.
-        Editions arrive only while it’s on.
+        {phone
+          ? <>Againpage runs <strong>on this phone</strong>: it reads your notes and writes editions here. Android pauses apps in the
+            background, so if an edition is missed it’s written the next time you open the app.</>
+          : <>This is your <strong>main device</strong>: Againpage reads your notes and writes editions on this computer.
+            Editions arrive only while it’s on.</>}
       </p>
+
+      {bridge && (!access.notes || !access.battery) && (
+        <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {!access.notes && (
+            <div style={{ fontSize: 14, color: color.accent, lineHeight: 1.5 }}>
+              Againpage can’t read your files, so new and changed notes are missed.{' '}
+              <button type="button" style={ghost} onClick={() => bridge.requestNotesAccess()}>Allow access to your notes</button>
+            </div>
+          )}
+          {!access.battery && (
+            <div style={{ fontSize: 14, color: color.muted, lineHeight: 1.5 }}>
+              Battery use is restricted, so editions often wait until you open the app.{' '}
+              <button type="button" style={ghost} onClick={() => bridge.requestBatteryUnrestricted()}>Allow background use</button>
+            </div>
+          )}
+        </div>
+      )}
 
       <label style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 16, fontSize: 15, color: color.ink, cursor: 'pointer' }}>
         <input type="checkbox" checked={info.share} disabled={busy}
           onChange={(e) => void act(() => device.setSharing(e.target.checked))} />
-        Let my other devices read from this one
+        Let my other devices read from this one{phone && <span style={{ color: color.faint, fontStyle: 'italic' }}> — not recommended on a phone</span>}
       </label>
+      {phone && info.share && (
+        <div style={{ fontSize: 13.5, color: color.muted, marginTop: 8, lineHeight: 1.5 }}>
+          A phone sleeps, changes networks and gets paused by Android, so other devices will often find it unreachable.
+          For reading on several devices, make a computer or a server the main device.
+        </div>
+      )}
 
       {info.share && (
         <div style={{ marginTop: 14, border: `1px solid ${color.borderStrong}`, background: color.card, borderRadius: 8, padding: '16px 18px' }}>
