@@ -165,7 +165,7 @@ function ReviewForm({ issueId, themeLabel, connections, sections, initial }: {
           {save.isPending ? 'Sending…' : reviewed ? 'Update my review' : 'Send to the editor'}</button>
         <div role="status" style={{ fontSize: 13, lineHeight: 1.45, textAlign: 'center',
           color: save.isError ? color.accent : save.isSuccess ? color.ok : color.muted }}>
-          {save.isError ? "Couldn't send — is the engine updated to 0.2.2?"
+          {save.isError ? "Couldn't send. Check the connection and try again."
             : save.isSuccess ? 'Sent. Future editions will lean on this.'
             : 'Your answers steer which themes, links and sections future editions lean on.'}
         </div>

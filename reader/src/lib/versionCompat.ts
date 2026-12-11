@@ -25,3 +25,11 @@ export function checkCompat(p: {
   if (cmp(toParts(p.readerVersion)!, toParts(p.minReader)!) < 0) return 'reader-too-old'
   return 'ok'
 }
+
+/** True when `v` is older than `min` (or unparseable, i.e. too old to say). */
+export function olderThan(v: string | null | undefined, min: string): boolean {
+  const a = toParts(v)
+  const b = toParts(min)
+  if (!b) return false
+  return !a || cmp(a, b) < 0
+}
