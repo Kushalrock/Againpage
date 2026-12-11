@@ -35,7 +35,8 @@ note over the network.
   connections between notes, standalone summaries, questions, things to apply),
   not a list of links.
 - **Reads across your whole vault** — summarises and embeds every note, groups
-  them into themes (about one per seven notes), and rotates through those themes
+  them into themes (about seven notes each in a small vault, broader as the vault
+  grows, and never one giant catch-all), and rotates through those themes
   and notes so editions don't keep returning to the same few.
 - **"Why these notes?"** — every edition says why each note was picked.
 - **Click any note, read it in depth** — a slide-in drawer with a ~500-word

@@ -34,7 +34,8 @@ vault (.md files)
 ingest ──► summarise + embed changed notes ──► SQLite   (pipeline.rs, db.rs)
    │
    ▼
-themes: size-capped average-linkage clustering           (cluster.rs)
+themes: size-capped average-linkage clustering;
+        theme size grows gently with the vault             (cluster.rs)
    │
    ▼
 select today's notes: rotate themes and anchors,

@@ -14,12 +14,28 @@ use std::path::Path;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-/// Notes per theme the clustering aims for.
+/// Notes per theme the clustering aims for in a vault of up to
+/// `SMALL_VAULT` notes. Bigger vaults get broader themes: see `theme_size`.
 pub const TARGET_THEME_SIZE: f64 = 7.0;
+const SMALL_VAULT: f64 = 100.0;
+/// How much broader themes get each time the vault grows fivefold.
+const GROWTH_PER_5X: f64 = 8.0;
 /// No theme may grow past this multiple of the target size.
 pub const CAP_FACTOR: f64 = 1.8;
 /// Extra similarity for two notes in the same folder.
 pub const SAME_FOLDER_BONUS: f32 = 0.04;
+
+/// Target notes per theme for a vault of `n` notes: 7 up to 100 notes, then
+/// growing gently (about 15 at 500, 20 at 1,500, 22 at 2,000), so a big vault
+/// gets broader themes instead of hundreds of tiny ones.
+pub fn theme_size(n: usize) -> f64 {
+    let n = n as f64;
+    if n <= SMALL_VAULT {
+        TARGET_THEME_SIZE
+    } else {
+        TARGET_THEME_SIZE + GROWTH_PER_5X * (n / SMALL_VAULT).ln() / 5f64.ln()
+    }
+}
 
 pub fn dot(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
@@ -137,7 +153,7 @@ pub fn cluster(items: &[Item], min_theme: usize) -> Clustering {
     if n < 2 * min_theme {
         return finish(vec![(0..n).collect()]);
     }
-    let base_target = ((n as f64 / TARGET_THEME_SIZE).round() as usize).max(2);
+    let base_target = ((n as f64 / theme_size(n)).round() as usize).max(2);
     let cap = ((CAP_FACTOR * n as f64 / base_target as f64).round() as usize).max(min_theme + 1);
     let sim = similarity_matrix(items);
     // Outliers (a lone note on Vedas, a pair of art notes) end up as groups too
@@ -295,5 +311,41 @@ mod tests {
         let items = vec![item(1, "", &X), item(2, "", &Y), item(3, "", &Z)];
         let nn = nearest_neighbours(&items, 1);
         assert_eq!(nn[&Uuid::from_u128(1)][0].0, Uuid::from_u128(2));
+    }
+
+    #[test]
+    fn theme_size_grows_gently_with_the_vault() {
+        assert_eq!(theme_size(70), 7.0);
+        assert_eq!(theme_size(100), 7.0);
+        assert!((theme_size(500) - 15.0).abs() < 0.01);
+        assert!((19.0..21.0).contains(&theme_size(1500)));
+        assert!(theme_size(2000) < 23.0);
+    }
+
+    #[test]
+    fn a_big_tight_topic_splits_but_not_into_crumbs() {
+        // 500 notes: one tight 60-note topic plus 440 notes spread over 22
+        // distinct topics of 20. Themes should be broad (cap ~27), the tight
+        // topic split into a few sub-themes, and no theme past the cap.
+        let mut items_data: Vec<(Uuid, Vec<f32>)> = Vec::new();
+        let dim = 64;
+        let mut seed = 7u64;
+        let mut rnd = || { seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); ((seed >> 33) as f32 / u32::MAX as f32) - 0.25 };
+        let mut topic = |t: usize, spread: f32, count: usize, out: &mut Vec<(Uuid, Vec<f32>)>| {
+            for _ in 0..count {
+                let v: Vec<f32> = (0..dim).map(|d| if d % 23 == t % 23 { 1.0 } else { 0.0 } + spread * rnd()).collect();
+                out.push((Uuid::new_v4(), normalized(&v)));
+            }
+        };
+        topic(0, 0.05, 60, &mut items_data);
+        for t in 1..23 { topic(t, 0.3, 20, &mut items_data); }
+        let items: Vec<Item> = items_data.iter().map(|(id, e)| Item { id: *id, folder: String::new(), embedding: e }).collect();
+        let c = cluster(&items, 3);
+        let cap = (CAP_FACTOR * theme_size(500)).round() as usize + 1;
+        assert!(c.themes.iter().all(|t| t.member_ids.len() <= cap), "a theme went past the cap");
+        assert!((20..=45).contains(&c.themes.len()), "{} themes for 500 notes", c.themes.len());
+        let tight: HashSet<Uuid> = items_data[..60].iter().map(|x| x.0).collect();
+        let holding: Vec<usize> = c.themes.iter().map(|t| t.member_ids.iter().filter(|m| tight.contains(m)).count()).filter(|&k| k > 0).collect();
+        assert!((2..=4).contains(&holding.len()), "tight topic spread over {holding:?}");
     }
 }
