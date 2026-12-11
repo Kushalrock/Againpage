@@ -1,6 +1,6 @@
 [package]
 name = "againpage"
-version = "0.2.3"
+version = "0.3.0"
 description = "Againpage — a daily paper from your own notes"
 authors = ["you"]
 edition = "2021"

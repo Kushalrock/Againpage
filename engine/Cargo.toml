@@ -1,6 +1,6 @@
 [package]
 name = "againpage-engine"
-version = "0.2.3"
+version = "0.3.0"
 edition = "2021"
 description = "Againpage engine: indexes a notes vault, picks themes and notes, writes editions. Runs inside the desktop app or headless as a server."
 license-file = "../LICENSE"
