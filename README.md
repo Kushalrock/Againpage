@@ -29,6 +29,11 @@ note over the network.
 
 > **Alpha.** Againpage is early software.
 
+
+> **Upgrading from 0.2.x?** 0.3.0 is a big change (one app, a new engine, access
+> keys) and doesn't work with 0.2.x apps or servers. Update everything together and
+> bring your data across as described in [CHANGELOG.md](./CHANGELOG.md#upgrading-from-02x).
+
 ## Features
 
 - **Composed, not collected** — each edition is original writing (a lead essay,
@@ -104,8 +109,11 @@ Notes, editions, summaries and reviews carry over; themes are rebuilt.
 
 ### Android
 
-The Android app is a reader: on first launch enter your main device's or
-server's address and access key. Use an **`https://`** address (e.g. a
+On first launch choose **Use this phone on its own** if your notes are on the
+phone (Againpage asks for access to your notes and to run in the background;
+Android may still pause it, and a missed edition is written when you next open
+it), or **Read from another device** (recommended) and enter your main device's
+or server's address and access key. When reading from another device, use an **`https://`** address (e.g. a
 Tailscale `https://your-host.tailXXXX.ts.net` name from `tailscale serve`): the
 release build blocks plain `http`.
 

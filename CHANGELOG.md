@@ -1,0 +1,44 @@
+# Changelog
+
+## 0.3.0-alpha — one app
+
+**A big change. Read "Upgrading from 0.2.x" before you update.**
+
+- **One app instead of app + Docker server.** The engine is rewritten in Rust and
+  built into the desktop and Android apps. On first launch choose
+  **This is my main device** (your notes are here; the app does the work) or
+  **Read from another device** (a main device or a server). No Docker, Python
+  or Postgres needed. A headless server (`docker compose`) is still available,
+  now one small container with one SQLite file.
+- **Access keys.** Every engine needs a key; devices that read from it enter it once.
+- **Better themes.** About seven notes per theme in a small vault, broader as the
+  vault grows, and never one catch-all theme. Editions rotate through themes
+  instead of returning to the same notes; a missed edition is written on the next start.
+- **New in the reader:** "Why these notes?" on every edition, Open in Obsidian,
+  editions saved into your vault as markdown, AI health and monthly spend warnings.
+- **Android can run on its own** for people who keep their notes on the phone
+  (with limits: Android pauses apps in the background; serving other devices
+  from a phone isn't recommended).
+
+### Upgrading from 0.2.x
+
+0.3.0 apps and engines don't work with 0.2.x ones: a 0.3.0 app won't connect to
+the old Python server, and 0.2.x apps can't send the access key the new engine
+asks for. **Update every app and your server together.**
+
+- **You ran the Docker server and want to keep a server:** export the old database
+  with [`engine/scripts/export-postgres.sql`](./engine/scripts/export-postgres.sql),
+  stop the old containers, start the new one and import (steps at the top of
+  [`docker-compose.yaml`](./docker-compose.yaml)). Notes, editions, summaries and
+  reviews carry over; themes are rebuilt. Then install 0.3.0 apps and enter the
+  server's `AGAINPAGE_TOKEN` as the access key.
+- **You'd rather drop the server and make your computer the main device:** install
+  0.3.0 and choose **This is my main device**. It starts fresh: notes are read
+  and summarised again (a few cents with OpenRouter, free with Ollama) and past
+  editions stay on the old server. Importing them into the app is planned for 0.3.1.
+- **Keep the old server's containers** until you're happy with the new setup; it's
+  your way back.
+
+## 0.2.2-alpha and earlier
+
+See the [GitHub releases](https://github.com/Kushalrock/Againpage/releases).
