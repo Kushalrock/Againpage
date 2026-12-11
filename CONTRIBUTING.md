@@ -66,8 +66,9 @@ againpage/
 │   │   ├── vault.rs        # scanning, titles, wikilinks, obsidian:// links
 │   │   ├── db.rs           # SQLite schema + queries
 │   │   ├── import.rs       # one-off import from the old Postgres engine
+│   │   ├── mcp.rs          # MCP for AI assistants: /mcp tools, sharing levels, stdio bridge
 │   │   ├── lib.rs          # start(Config) → a running engine
-│   │   └── bin/server.rs   # headless server (serve | import | health | version)
+│   │   └── bin/server.rs   # headless server (serve | import | mcp | health | version)
 │   ├── examples/simulate.rs# replay N days of picks on an export, no AI calls
 │   ├── scripts/            # export-postgres.sql (migration from 0.2.2)
 │   └── Dockerfile
@@ -189,6 +190,7 @@ network. Before opening a PR, run all of the above.
 - **Jobs and schedule:** `engine/src/runner.rs`
 - **Reader entry:** `reader/src/App.tsx`, `reader/src/pages/Reader.tsx`, `reader/src/api/`
 - **Main-device mode:** `desktop/src-tauri/src/engine_host.rs`, `reader/src/platform/device.ts`
+- **AI assistants (MCP):** `engine/src/mcp.rs`, `reader/src/components/settings/AiAssistantsPanel.tsx`
 - **Phone as main device:** `reader/src/platform/android.ts`, `desktop/src-tauri/gen/android/app/src/main/java/com/agrkushal/againpage/AgainpageBridge.kt`
 
 Questions or unsure where something belongs? Open a draft PR or an issue and

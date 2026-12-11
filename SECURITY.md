@@ -38,6 +38,14 @@ then asks for **All files access** (to read the notes folder) and to run
 unrestricted in the background; the engine listens on `127.0.0.1` only unless
 the user turns on sharing, which the app advises against on a phone.
 
+**AI assistants (MCP)** are off by default. When turned on, `/mcp` on the
+engine's address answers with its own key (separate from the access key; the
+access key doesn't open it, and it doesn't open the rest of the API), returns
+404 while off, is read-only, and only exposes what the chosen sharing level
+allows. Anything it returns goes to the model the assistant uses. If the engine
+is on a public address, `/mcp` is too, protected only by its key; that is not
+recommended.
+
 Reports are especially welcome on: the access-key check, handling of note
-content, provider API-key handling, desktop-app packaging, and the Android
-JavaScript bridge (`AgainpageBridge.kt`).
+content, provider API-key handling, desktop-app packaging, the Android
+JavaScript bridge (`AgainpageBridge.kt`), and the MCP endpoint (`engine/src/mcp.rs`).
