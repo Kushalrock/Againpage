@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.2-alpha — notes open again
+
+- **Fixed "This note isn't in the index any more"** for notes an edition named
+  differently from their file. Notes are now titled by their **file name** (or a
+  frontmatter `title:`), as in Obsidian, instead of their first heading — so a
+  note split into "PART A / PART B" sections is no longer named after PART A.
+  Existing notes are renamed on the next sync, with no AI calls.
+- Opening a note from an edition also finds it by one of its section headings,
+  its old heading-based name, or a slightly different spelling, so editions
+  written before this release open too. New editions store each note's real title.
+
 ## 0.3.1-alpha — AI assistants (MCP)
 
 - **Let your AI assistants read Againpage.** Settings → AI assistants turns on

@@ -616,6 +616,60 @@ impl Db {
         Ok(None)
     }
 
+    /// The note an edition (or an assistant) means by `reference`, which may
+    /// not be its exact title: older editions used a note's first heading,
+    /// the writer sometimes names a section heading inside a note, or fixes a
+    /// typo in the name. In order: title, file name, a heading inside the
+    /// note, then a close spelling (unique best match only).
+    pub fn resolve_note(&self, reference: &str) -> Result<Option<Note>> {
+        if let Some(n) = self.note_by_title(reference)? {
+            return Ok(Some(n));
+        }
+        let norm = |s: &str| s.replace(['*', '_', '`'], "").split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+        let want = norm(reference);
+        if want.is_empty() {
+            return Ok(None);
+        }
+        let notes: Vec<Note> = {
+            let c = self.conn();
+            let mut st = c.prepare("SELECT * FROM notes WHERE active ORDER BY updated_at DESC")?;
+            let v = st.query_map([], Self::note_from_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+            v
+        };
+        let stem = |n: &Note| std::path::Path::new(&n.vault_path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        if let Some(n) = notes.iter().find(|n| norm(&stem(n)) == want) {
+            return Ok(Some(n.clone()));
+        }
+        for n in &notes {
+            if let Ok(b) = std::fs::read(&n.vault_path) {
+                let text = String::from_utf8_lossy(&b);
+                let (_, body) = crate::vault::parse_frontmatter(&text);
+                if crate::vault::headings(&body).iter().any(|h| norm(h) == want) {
+                    return Ok(Some(n.clone()));
+                }
+            }
+        }
+        // Close spelling: at most 1 edit per 8 characters (min 1), and only
+        // when one note is clearly closest.
+        let limit = (want.chars().count() / 8).max(1);
+        let mut best: Vec<(usize, &Note)> = notes
+            .iter()
+            .map(|n| (crate::vault::edit_distance(&want, &norm(&n.title)).min(crate::vault::edit_distance(&want, &norm(&stem(n)))), n))
+            .filter(|(d, _)| *d <= limit)
+            .collect();
+        best.sort_by_key(|(d, _)| *d);
+        Ok(match best.as_slice() {
+            [(_, n)] => Some((*n).clone()),
+            [(d1, n), (d2, _), ..] if d1 < d2 => Some((*n).clone()),
+            _ => None,
+        })
+    }
+
+    pub fn set_note_title(&self, id: Uuid, title: &str) -> Result<()> {
+        self.conn().execute("UPDATE notes SET title=?2 WHERE id=?1", params![id.to_string(), title])?;
+        Ok(())
+    }
+
     /// Active, substantive notes (the ones the algorithms work with).
     pub fn active_notes(&self) -> Result<Vec<Note>> {
         let c = self.conn();
@@ -1489,5 +1543,33 @@ mod tests {
         assert_eq!(fb["editor_notes"], json!(["more maps"]));
         assert_eq!(fb["avg_rating"], json!(4.0));
         assert_eq!(db.review_ratings().unwrap()[&issue.id], 4);
+    }
+
+    #[test]
+    fn resolves_the_names_editions_actually_use() {
+        let dir = std::env::temp_dir().join(format!("againpage-resolve-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Db::open_in_memory().unwrap();
+        let add = |file: &str, title: &str, body: &str| {
+            let p = dir.join(file);
+            std::fs::write(&p, body).unwrap();
+            db.upsert_note(&NewNote {
+                vault_path: p.display().to_string(), title: title.into(), content_hash: "h".into(),
+                substantive: true, summary: Some("s".into()), tags: vec![], embedding: None,
+            })
+            .unwrap();
+        };
+        add("Private Empire.md", "Private Empire", "# PART A — The Book (ExxonMobil)\ntext\n# PART B — Lessons\n");
+        add("Venture Philanthrophy.md", "Venture Philanthrophy", "body");
+        add("Mead Making.md", "Mead Making", "# LEVEL 101 — The Foundations\n## LEVEL 201 — Measurement, Fermentation Control & Nutrition\n");
+        let t = |r: &str| db.resolve_note(r).unwrap().map(|n| n.title);
+        assert_eq!(t("Private Empire").as_deref(), Some("Private Empire"));
+        assert_eq!(t("PART A — The Book (ExxonMobil)").as_deref(), Some("Private Empire"), "a section heading");
+        assert_eq!(t("LEVEL 101 — The Foundations").as_deref(), Some("Mead Making"), "the old first-heading title");
+        assert_eq!(t("level 201 — measurement, fermentation control & nutrition").as_deref(), Some("Mead Making"));
+        assert_eq!(t("Venture Philanthropy").as_deref(), Some("Venture Philanthrophy"), "a corrected typo");
+        assert_eq!(t("Something else entirely"), None);
+        assert_eq!(t(""), None);
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

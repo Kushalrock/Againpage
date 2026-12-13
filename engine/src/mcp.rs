@@ -284,7 +284,7 @@ fn find_note(db: &Db, a: &Value) -> Result<crate::models::Note> {
         }
     }
     if let Some(t) = a.get("title").and_then(Value::as_str) {
-        if let Some(n) = db.note_by_title(t.trim())? {
+        if let Some(n) = db.resolve_note(t.trim())? {
             return Ok(n);
         }
     }

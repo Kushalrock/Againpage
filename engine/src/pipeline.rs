@@ -81,6 +81,13 @@ pub async fn ingest_vault(db: &Db, provider: &Provider, s: &Settings, cancelled:
         };
         if let Some((n, active)) = db.note_by_path(p)? {
             if active && n.content_hash == vault::content_hash(&text) {
+                // Same content, but the title rule may have changed (0.3.2:
+                // file name instead of first heading): update it, no AI call.
+                let (fm, body) = vault::parse_frontmatter(&text);
+                let title = vault::title_for(p, &fm, &body);
+                if title != n.title {
+                    db.set_note_title(n.id, &title)?;
+                }
                 counts.skipped += 1;
                 continue;
             }
@@ -323,6 +330,27 @@ fn read_note(path: &str) -> Option<String> {
 }
 
 /// Write the edition; if the reply doesn't fit the schema, ask once to repair.
+/// The writer sometimes names a note by a section heading or fixes a typo in
+/// its name; store the note's real title so the reader can open it.
+fn canonical_note_names(db: &Db, c: &mut IssueContent) {
+    let fix = |name: &mut String| {
+        if let Ok(Some(n)) = db.resolve_note(name) {
+            if n.title != *name {
+                *name = n.title;
+            }
+        }
+    };
+    c.sources.iter_mut().for_each(fix);
+    for x in &mut c.connections {
+        fix(&mut x.a);
+        fix(&mut x.b);
+    }
+    c.standalone_summaries.iter_mut().for_each(|x| fix(&mut x.note));
+    if let Some(f) = c.forgotten.as_mut() {
+        fix(&mut f.note);
+    }
+}
+
 async fn compose(provider: &Provider, payload: &Value) -> Result<(IssueContent, f64)> {
     let (raw, u1) = provider.write(payload).await?;
     let mut cost = u1.cost_usd.unwrap_or(0.0);
@@ -357,7 +385,8 @@ pub async fn generate(db: &Db, provider: &Provider, s: &Settings, today: NaiveDa
     if cancelled() {
         return Ok(None);
     }
-    let (content, cost) = compose(provider, &payload).await?;
+    let (mut content, cost) = compose(provider, &payload).await?;
+    canonical_note_names(db, &mut content);
     if cancelled() {
         return Ok(None);
     }

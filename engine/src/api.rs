@@ -609,7 +609,7 @@ struct ExpandQ {
 }
 
 async fn expand_by_title(State(st): State<AppState>, Query(q): Query<ExpandQ>) -> ApiResult<Json<Value>> {
-    let note = st.db.note_by_title(q.title.as_deref().unwrap_or(""))?.ok_or_else(|| err(404, "note not found"))?;
+    let note = st.db.resolve_note(q.title.as_deref().unwrap_or(""))?.ok_or_else(|| err(404, "note not found"))?;
     expand(st, note, q.force).await
 }
 

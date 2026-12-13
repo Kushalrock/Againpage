@@ -143,7 +143,10 @@ pub fn parse_frontmatter(text: &str) -> (serde_yaml::Mapping, String) {
     }
 }
 
-/// Title: frontmatter `title`, else the first `# H1`, else the file name.
+/// Title: frontmatter `title`, else the file name, which is what Obsidian
+/// shows and what `[[links]]` use. (The first `# H1` was used before 0.3.2,
+/// but notes split into "PART A / PART B" sections got a section heading as
+/// their title.) The H1 is only a fallback for a file with no usable name.
 pub fn title_for(path: &str, fm: &serde_yaml::Mapping, body: &str) -> String {
     if let Some(t) = fm.get("title").and_then(|v| v.as_str()) {
         let ct = clean_title(t);
@@ -151,13 +154,37 @@ pub fn title_for(path: &str, fm: &serde_yaml::Mapping, body: &str) -> String {
             return ct;
         }
     }
-    if let Some(c) = H1.captures(body) {
-        let ct = clean_title(&c[1]);
-        if !ct.is_empty() {
-            return ct;
-        }
+    let stem = Path::new(path).file_stem().map(|s| s.to_string_lossy().trim().to_string()).unwrap_or_default();
+    if !stem.is_empty() {
+        return stem;
     }
-    Path::new(path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+    H1.captures(body).map(|c| clean_title(&c[1])).unwrap_or_default()
+}
+
+/// Every heading in a note (any level), cleaned: for finding the note an
+/// edition named by one of its section headings.
+pub fn headings(body: &str) -> Vec<String> {
+    body.lines()
+        .filter_map(|l| l.trim_start().strip_prefix('#'))
+        .map(|l| l.trim_start_matches('#'))
+        .filter(|l| l.starts_with(' '))
+        .map(|l| clean_title(l.trim()))
+        .filter(|l| !l.is_empty())
+        .collect()
+}
+
+/// Edit distance, for "Philanthropy" vs "Philanthrophy".
+pub fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut cur = vec![i + 1; b.len() + 1];
+        for (j, cb) in b.iter().enumerate() {
+            cur[j + 1] = (prev[j] + usize::from(ca != *cb)).min(prev[j + 1] + 1).min(cur[j] + 1);
+        }
+        prev = cur;
+    }
+    prev[b.len()]
 }
 
 static WIKI: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[\[([^\]]+?)\]\]").unwrap());
@@ -234,7 +261,7 @@ mod tests {
         let (fm, body) = parse_frontmatter("---\ntitle: \"*FM*\"\n---\n# H1\nbody");
         assert_eq!(title_for("/v/a.md", &fm, &body), "FM");
         let (fm, body) = parse_frontmatter("# **Head**\ntext");
-        assert_eq!(title_for("/v/a.md", &fm, &body), "Head");
+        assert_eq!(title_for("/v/a.md", &fm, &body), "a", "the file name beats the first heading");
         let (fm, body) = parse_frontmatter("no heading");
         assert_eq!(title_for("/v/My Note.md", &fm, &body), "My Note");
         let (fm, body) = parse_frontmatter("---\n: bad: [yaml\n---\nbody");
