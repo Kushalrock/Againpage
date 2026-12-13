@@ -14,6 +14,10 @@ use std::path::Path;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+/// Bump when the grouping rules change: an engine whose themes were built
+/// with older rules rebuilds them once on start (2 = close pairs, 0.3.3).
+pub const RULES_VERSION: &str = "2";
+
 /// Notes per theme the clustering aims for in a vault of up to
 /// `SMALL_VAULT` notes. Bigger vaults get broader themes: see `theme_size`.
 pub const TARGET_THEME_SIZE: f64 = 7.0;

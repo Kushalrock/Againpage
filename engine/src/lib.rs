@@ -58,9 +58,24 @@ pub fn open_db(data_dir: &std::path::Path) -> Result<db::Db> {
     db::Db::open(&data_dir.join("againpage.db"))
 }
 
+/// Themes built with older grouping rules are rebuilt once (no AI calls for
+/// themes whose members don't change; new groups get a name).
+fn rebuild_themes_if_rules_changed(db: &db::Db) -> Result<()> {
+    let built_with = db.meta_get("theme_rules")?;
+    if built_with.as_deref() != Some(cluster::RULES_VERSION) {
+        if db.theme_count()? > 0 {
+            tracing::info!("theme rules changed ({} → {}); rebuilding themes", built_with.as_deref().unwrap_or("1"), cluster::RULES_VERSION);
+            db.enqueue_if_absent("cluster", &serde_json::json!({}))?;
+        }
+        db.meta_set("theme_rules", cluster::RULES_VERSION)?;
+    }
+    Ok(())
+}
+
 /// Open the database, start the background jobs and serve the API.
 pub async fn start(cfg: Config) -> Result<Running> {
     let db = open_db(&cfg.data_dir)?;
+    rebuild_themes_if_rules_changed(&db)?;
     let listener = tokio::net::TcpListener::bind(cfg.bind).await.with_context(|| format!("listening on {}", cfg.bind))?;
     let addr = listener.local_addr()?;
     let app = api::router(api::AppState::new(db.clone(), cfg.token));
