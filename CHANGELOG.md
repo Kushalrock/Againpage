@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.3-alpha — small themes count
+
+- **Two closely related notes now make a theme of their own** (for example
+  "Indian Politics" and "US Politics"), when they are more alike than either is
+  to any existing theme. Such pairs get editions, a bit less often than bigger
+  themes; the edition fills out with connections from across your notes.
+  Before, a theme needed as many notes as an edition uses, so these pairs only
+  ever appeared as wildcards. Notes on a one-off subject still do.
+- For developers: `cargo run --example themes -- againpage.db` shows how a vault
+  groups into themes, and `examples/simulate` now reads an engine database
+  directly.
+
 ## 0.3.2-alpha — notes open again
 
 - **Fixed "This note isn't in the index any more"** for notes an edition named

@@ -178,10 +178,10 @@ pub fn select<R: Rng>(ctx: &Context, today: NaiveDate, rng: &mut R) -> Option<Se
         .iter()
         .filter(|t| t.member_ids.iter().filter(|m| ctx.notes.contains_key(m)).count() >= 1)
         .collect();
-    let mut eligible: Vec<&ThemeCtx> = themes.iter().copied().filter(|t| t.member_ids.len() >= npi).collect();
-    if eligible.is_empty() {
-        eligible = themes.iter().copied().filter(|t| t.member_ids.len() >= 2).collect();
-    }
+    // Any theme of two or more notes can lead an edition (two-note themes are
+    // close pairs on a subject of their own; the edition fills out from
+    // connections). Smaller themes come up proportionally less often.
+    let mut eligible: Vec<&ThemeCtx> = themes.iter().copied().filter(|t| t.member_ids.len() >= 2).collect();
     if eligible.is_empty() {
         eligible = themes.clone();
     }
@@ -195,6 +195,7 @@ pub fn select<R: Rng>(ctx: &Context, today: NaiveDate, rng: &mut R) -> Option<Se
             let unseen = t.member_ids.iter().filter(|m| last(m).is_none()).count() as f64 / t.member_ids.len().max(1) as f64;
             let s = (W_THEME_RECENCY * recency_decay(t.last_visited, today) + W_THEME_UNSURFACED * unseen)
                 * t.feedback_weight
+                * (t.member_ids.len() as f64 / npi.max(1) as f64).min(1.0)
                 * theme_cooldown(t.last_visited, today, cool_days);
             (*t, s + 1e-6)
         })
@@ -446,6 +447,33 @@ mod tests {
         assert_eq!(ids.len(), uniq.len(), "no note appears twice");
         assert!(s.wildcard.is_some() && s.forgotten.is_some());
         assert_eq!(s.reasons.len(), s.records.len(), "every pick has a reason");
+    }
+
+    #[test]
+    fn a_two_note_theme_still_makes_an_edition() {
+        let mut c = ctx();
+        for i in 13..=14u128 {
+            c.notes.insert(Uuid::from_u128(i), note(i, vec![0.7, 0.7, 0.1 * (i - 12) as f32]));
+        }
+        let recent = day(10).and_hms_opt(7, 0, 0).map(|d| d.and_utc());
+        for t in &mut c.themes {
+            t.last_visited = recent;
+        }
+        c.themes.push(ThemeCtx {
+            id: Uuid::from_u128(1003),
+            label: "Pair".into(),
+            centroid: vec![0.7, 0.7, 0.15],
+            last_visited: None,
+            member_ids: vec![Uuid::from_u128(13), Uuid::from_u128(14)],
+            feedback_weight: 1.0,
+        });
+        let mut rng = rand::rngs::StdRng::seed_from_u64(3);
+        let s = select(&c, day(11), &mut rng).unwrap();
+        assert_eq!(s.theme_label, "Pair", "the never-visited pair theme comes up");
+        assert!([13u128, 14].map(Uuid::from_u128).contains(&s.anchor.id));
+        assert_eq!(s.fresh.len(), 1, "the other note of the pair");
+        assert!(!s.connections.is_empty(), "the rest comes from connections");
+        assert_eq!(s.reasons.len(), s.records.len());
     }
 
     #[test]

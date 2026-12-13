@@ -1,6 +1,8 @@
-//! Import an export, build themes (folder names as labels, no AI calls), then
-//! simulate N days of edition picks to check rotation on real data.
-//!   cargo run --example simulate -- <export.json> <scratch-dir> [days]
+//! Build themes from a vault's data (folder names as labels, no AI calls),
+//! then simulate N days of edition picks to check rotation on real data.
+//!   cargo run --example simulate -- <export.json | againpage.db> <scratch-dir> [days]
+//! An engine database is copied into the scratch dir first; the original is
+//! never changed.
 use std::collections::HashMap;
 
 use againpage_engine::{cluster, db::ThemeInput, import, open_db, pipeline, selection};
@@ -9,9 +11,17 @@ use rand::SeedableRng;
 
 fn main() -> anyhow::Result<()> {
     let a: Vec<String> = std::env::args().collect();
-    let export: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&a[1])?)?;
-    let db = open_db(std::path::Path::new(&a[2]))?;
-    import::import(&db, &export)?;
+    let scratch = std::path::Path::new(&a[2]);
+    let db = if a[1].ends_with(".db") {
+        std::fs::create_dir_all(scratch)?;
+        std::fs::copy(&a[1], scratch.join("againpage.db"))?;
+        open_db(scratch)?
+    } else {
+        let export: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&a[1])?)?;
+        let db = open_db(scratch)?;
+        import::import(&db, &export)?;
+        db
+    };
     let days: i64 = a.get(3).and_then(|d| d.parse().ok()).unwrap_or(30);
     let s = db.settings()?;
     let notes = db.active_notes()?;

@@ -22,6 +22,10 @@ const SMALL_VAULT: f64 = 100.0;
 const GROWTH_PER_5X: f64 = 8.0;
 /// No theme may grow past this multiple of the target size.
 pub const CAP_FACTOR: f64 = 1.8;
+/// Two notes left out of every theme still become a theme of their own when
+/// they are at least this similar: a pair on one subject (Indian and US
+/// politics) deserves editions even though a theme normally needs more notes.
+pub const PAIR_THEME_MIN: f32 = 0.40;
 /// Extra similarity for two notes in the same folder.
 pub const SAME_FOLDER_BONUS: f32 = 0.04;
 
@@ -135,17 +139,50 @@ pub fn cluster(items: &[Item], min_theme: usize) -> Clustering {
         return Clustering { themes: vec![], loose: vec![] };
     }
     let finish = |groups: Vec<Vec<usize>>| -> Clustering {
-        let mut themes = Vec::new();
-        let mut loose = Vec::new();
+        let mut kept: Vec<Vec<usize>> = Vec::new();
+        let mut left: Vec<usize> = Vec::new();
         for g in groups {
-            let ids: Vec<Uuid> = g.iter().map(|&i| items[i].id).collect();
             if g.len() >= min_theme {
-                let vs: Vec<&[f32]> = g.iter().map(|&i| items[i].embedding).collect();
-                themes.push(Group { membership_hash: membership_hash(&ids), centroid: centroid(&vs), member_ids: ids });
+                kept.push(g);
             } else {
-                loose.extend(ids);
+                left.extend(g);
             }
         }
+        // Close pairs among the notes left over become two-note themes, most
+        // similar first, each note in at most one pair. Only pairs on a
+        // subject of their own: the two must be more alike than either is to
+        // any theme (leftovers of a big topic stay out instead of crumbling
+        // it into pairs).
+        let centres: Vec<Vec<f32>> = kept
+            .iter()
+            .map(|g| centroid(&g.iter().map(|&i| items[i].embedding).collect::<Vec<_>>()))
+            .collect();
+        let nearest_theme = |i: usize| centres.iter().map(|c| cosine(items[i].embedding, c)).fold(f32::MIN, f32::max);
+        let mut pairs: Vec<(f32, usize, usize)> = Vec::new();
+        for (x, &a) in left.iter().enumerate() {
+            for &b in &left[x + 1..] {
+                let s = cosine(items[a].embedding, items[b].embedding);
+                if s >= PAIR_THEME_MIN && s > nearest_theme(a) && s > nearest_theme(b) {
+                    pairs.push((s, a, b));
+                }
+            }
+        }
+        pairs.sort_by(|p, q| q.0.total_cmp(&p.0));
+        let mut paired: HashSet<usize> = HashSet::new();
+        for (_, a, b) in pairs {
+            if !paired.contains(&a) && !paired.contains(&b) {
+                paired.insert(a);
+                paired.insert(b);
+                kept.push(vec![a, b]);
+            }
+        }
+        let mut themes = Vec::new();
+        for g in kept {
+            let ids: Vec<Uuid> = g.iter().map(|&i| items[i].id).collect();
+            let vs: Vec<&[f32]> = g.iter().map(|&i| items[i].embedding).collect();
+            themes.push(Group { membership_hash: membership_hash(&ids), centroid: centroid(&vs), member_ids: ids });
+        }
+        let loose = left.iter().filter(|i| !paired.contains(i)).map(|&i| items[i].id).collect();
         themes.sort_by_key(|t| std::cmp::Reverse(t.member_ids.len()));
         Clustering { themes, loose }
     };
@@ -347,5 +384,38 @@ mod tests {
         let tight: HashSet<Uuid> = items_data[..60].iter().map(|x| x.0).collect();
         let holding: Vec<usize> = c.themes.iter().map(|t| t.member_ids.iter().filter(|m| tight.contains(m)).count()).filter(|&k| k > 0).collect();
         assert!((2..=4).contains(&holding.len()), "tight topic spread over {holding:?}");
+    }
+
+    #[test]
+    fn close_leftover_pairs_become_themes_and_one_offs_stay_loose() {
+        // Three tight groups of 6, plus a close pair and two unrelated notes.
+        let mut data: Vec<(Uuid, Vec<f32>)> = Vec::new();
+        for g in 0..3 {
+            for k in 0..6 {
+                let mut v = vec![0.0f32; 12];
+                v[g] = 1.0;
+                v[9] = 0.02 * k as f32;
+                data.push((Uuid::new_v4(), normalized(&v)));
+            }
+        }
+        let pair = |w: f32| {
+            let mut v = vec![0.0f32; 12];
+            v[5] = 1.0;
+            v[6] = w;
+            normalized(&v)
+        };
+        data.push((Uuid::new_v4(), pair(0.3)));
+        data.push((Uuid::new_v4(), pair(0.6)));
+        for d in [7, 8] {
+            let mut v = vec![0.0f32; 12];
+            v[d] = 1.0;
+            data.push((Uuid::new_v4(), v));
+        }
+        let items: Vec<Item> = data.iter().map(|(id, e)| Item { id: *id, folder: String::new(), embedding: e }).collect();
+        let c = cluster(&items, 3);
+        let pair_ids: HashSet<Uuid> = data[18..20].iter().map(|x| x.0).collect();
+        assert!(c.themes.iter().any(|t| t.member_ids.len() == 2 && t.member_ids.iter().all(|m| pair_ids.contains(m))), "the close pair is a theme");
+        assert_eq!(c.loose.len(), 2, "the two unrelated notes stay loose");
+        assert_eq!(c.themes.len(), 4);
     }
 }
