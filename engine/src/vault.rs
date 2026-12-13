@@ -173,6 +173,51 @@ pub fn headings(body: &str) -> Vec<String> {
         .collect()
 }
 
+/// A name reduced for matching: lower case, letters and digits only (no
+/// punctuation, apostrophe styles or emoji), no leading "the/a/an".
+pub fn name_key(s: &str) -> String {
+    let words: Vec<String> = s
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c.to_lowercase().next().unwrap_or(c) } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .map(String::from)
+        .collect();
+    let skip = usize::from(words.len() > 1 && matches!(words[0].as_str(), "the" | "a" | "an"));
+    words[skip..].join(" ")
+}
+
+/// The keys a name might match by: the whole name, without a trailing
+/// "(…)", and each part when split at " — ", " – ", " - ", ": ", " | " or an arrow.
+/// Keys shorter than 3 characters are dropped. Whole name first.
+pub fn name_variants(s: &str) -> Vec<String> {
+    let strip = |x: &str| -> String {
+        let x = x.trim();
+        match (x.ends_with(')'), x.rfind('(')) {
+            (true, Some(i)) if i > 0 => x[..i].trim().to_string(),
+            _ => x.to_string(),
+        }
+    };
+    let mut raw = vec![s.to_string(), strip(s)];
+    let mut parts = vec![s.to_string()];
+    for sep in [" — ", " – ", " - ", ": ", " | ", " → ", " -> "] {
+        parts = parts.iter().flat_map(|p| p.split(sep).map(String::from).collect::<Vec<_>>()).collect();
+    }
+    if parts.len() > 1 {
+        for p in &parts {
+            raw.push(p.clone());
+            raw.push(strip(p));
+        }
+    }
+    let mut out: Vec<String> = Vec::new();
+    for k in raw.iter().map(|r| name_key(r)) {
+        if k.chars().count() >= 3 && !out.contains(&k) {
+            out.push(k);
+        }
+    }
+    out
+}
+
 /// Edit distance, for "Philanthropy" vs "Philanthrophy".
 pub fn edit_distance(a: &str, b: &str) -> usize {
     let b: Vec<char> = b.chars().collect();

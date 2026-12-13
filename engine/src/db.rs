@@ -617,17 +617,19 @@ impl Db {
     }
 
     /// The note an edition (or an assistant) means by `reference`, which may
-    /// not be its exact title: older editions used a note's first heading,
-    /// the writer sometimes names a section heading inside a note, or fixes a
-    /// typo in the name. In order: title, file name, a heading inside the
-    /// note, then a close spelling (unique best match only).
+    /// not be its exact title: older editions used a note's first heading;
+    /// the writer sometimes names a section heading inside a note, glues a
+    /// section onto the title ("Lloyd's of London — The Syndicate Model"), or
+    /// fixes a typo. Tried in order, comparing names without punctuation,
+    /// emoji, a leading "the/a/an" or a trailing "(…)": title or file name,
+    /// then a heading inside a note, each also for every part of a name split
+    /// at a dash or colon; then a unique close spelling of the whole name.
     pub fn resolve_note(&self, reference: &str) -> Result<Option<Note>> {
         if let Some(n) = self.note_by_title(reference)? {
             return Ok(Some(n));
         }
-        let norm = |s: &str| s.replace(['*', '_', '`'], "").split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
-        let want = norm(reference);
-        if want.is_empty() {
+        let wants = crate::vault::name_variants(reference);
+        if wants.is_empty() {
             return Ok(None);
         }
         let notes: Vec<Note> = {
@@ -637,24 +639,49 @@ impl Db {
             v
         };
         let stem = |n: &Note| std::path::Path::new(&n.vault_path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        if let Some(n) = notes.iter().find(|n| norm(&stem(n)) == want) {
-            return Ok(Some(n.clone()));
-        }
-        for n in &notes {
-            if let Ok(b) = std::fs::read(&n.vault_path) {
-                let text = String::from_utf8_lossy(&b);
-                let (_, body) = crate::vault::parse_frontmatter(&text);
-                if crate::vault::headings(&body).iter().any(|h| norm(h) == want) {
-                    return Ok(Some(n.clone()));
-                }
+        let key = crate::vault::name_key;
+        for w in &wants {
+            if let Some(n) = notes.iter().find(|n| key(&n.title) == *w || key(&stem(n)) == *w) {
+                return Ok(Some(n.clone()));
             }
         }
-        // Close spelling: at most 1 edit per 8 characters (min 1), and only
-        // when one note is clearly closest.
+        // Part of a title or file name ("Broken Markets" for
+        // "Stock Markets US - Broken Markets").
+        let named: Vec<Vec<String>> = notes
+            .iter()
+            .map(|n| {
+                let mut v = crate::vault::name_variants(&n.title);
+                v.extend(crate::vault::name_variants(&stem(n)));
+                v
+            })
+            .collect();
+        for w in &wants {
+            if let Some(i) = named.iter().position(|v| v.contains(w)) {
+                return Ok(Some(notes[i].clone()));
+            }
+        }
+        let heads: Vec<(usize, Vec<String>)> = notes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, n)| std::fs::read(&n.vault_path).ok().map(|b| (i, b)))
+            .map(|(i, b)| {
+                let text = String::from_utf8_lossy(&b);
+                let (_, body) = crate::vault::parse_frontmatter(&text);
+                (i, crate::vault::headings(&body).iter().flat_map(|h| crate::vault::name_variants(h)).collect())
+            })
+            .collect();
+        for w in &wants {
+            if let Some((i, _)) = heads.iter().find(|(_, hs)| hs.contains(w)) {
+                return Ok(Some(notes[*i].clone()));
+            }
+        }
+        // Close spelling of the whole name: at most 1 edit per 8 characters
+        // (min 1), and only when one note is clearly closest.
+        let want = &wants[0];
         let limit = (want.chars().count() / 8).max(1);
         let mut best: Vec<(usize, &Note)> = notes
             .iter()
-            .map(|n| (crate::vault::edit_distance(&want, &norm(&n.title)).min(crate::vault::edit_distance(&want, &norm(&stem(n)))), n))
+            .map(|n| (crate::vault::edit_distance(want, &key(&n.title)).min(crate::vault::edit_distance(want, &key(&stem(n)))), n))
             .filter(|(d, _)| *d <= limit)
             .collect();
         best.sort_by_key(|(d, _)| *d);
@@ -1568,6 +1595,12 @@ mod tests {
         assert_eq!(t("LEVEL 101 — The Foundations").as_deref(), Some("Mead Making"), "the old first-heading title");
         assert_eq!(t("level 201 — measurement, fermentation control & nutrition").as_deref(), Some("Mead Making"));
         assert_eq!(t("Venture Philanthropy").as_deref(), Some("Venture Philanthrophy"), "a corrected typo");
+        assert_eq!(t("Private Empire — PART B — Lessons").as_deref(), Some("Private Empire"), "title glued to a section");
+        assert_eq!(t("The Book (ExxonMobil)").as_deref(), Some("Private Empire"), "half of a heading");
+        assert_eq!(t("⏳ LEVEL 101 — The Foundations (Mead)").as_deref(), Some("Mead Making"), "emoji and a different (…)");
+        add("Stock Markets US - Broken Markets.md", "Stock Markets US - Broken Markets", "body");
+        assert_eq!(t("Broken Markets").as_deref(), Some("Stock Markets US - Broken Markets"), "part of a file name");
+        assert_eq!(t("Private Empire → Venture Philanthrophy").as_deref(), Some("Private Empire"), "arrow-joined names");
         assert_eq!(t("Something else entirely"), None);
         assert_eq!(t(""), None);
         std::fs::remove_dir_all(&dir).ok();
